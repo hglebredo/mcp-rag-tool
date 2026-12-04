@@ -1,84 +1,108 @@
-"""Logging estructurado mínimo con request-id."""
+"""Logging estructurado (JSON por defecto) con request-id correlacionado.
+
+``setup_logging`` configura el logger raíz una sola vez por proceso; todos los
+eventos del proyecto se emiten con ``extra={"event": ..., ...}`` y el
+formateador incluye ``request_id`` del contexto (ver ``context.py``).
+"""
 
 from __future__ import annotations
 
 import json
 import logging
 import sys
-from contextvars import ContextVar
 from datetime import datetime, timezone
-from typing import Any
-from uuid import uuid4
 
-request_id_var: ContextVar[str | None] = ContextVar("request_id", default=None)
+from config.settings import get_settings
+from rag_agent_tool.observability.context import get_request_id
+
+# Atributos estándar de LogRecord: todo lo demás en record.__dict__ es "extra".
+_STANDARD_ATTRS = frozenset(
+    logging.LogRecord("", 0, "", 0, "", (), None).__dict__
+) | {"message", "asctime", "taskName", "request_id"}
+
+
+class ContextFilter(logging.Filter):
+    """Inyecta el request-id del contexto en cada registro."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.request_id = get_request_id() or "-"  # type: ignore[attr-defined]
+        return True
 
 
 class JsonFormatter(logging.Formatter):
+    """Un evento JSON por línea: ts, level, logger, msg, request_id + extras."""
+
     def format(self, record: logging.LogRecord) -> str:
-        payload: dict[str, Any] = {
-            "ts": datetime.now(timezone.utc).isoformat(),
+        payload: dict[str, object] = {
+            "ts": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
             "level": record.levelname,
             "logger": record.name,
-            "message": record.getMessage(),
+            "msg": record.getMessage(),
+            "request_id": getattr(record, "request_id", None) or get_request_id() or "-",
         }
-        request_id = request_id_var.get()
-        if request_id:
-            payload["request_id"] = request_id
         for key, value in record.__dict__.items():
-            if key.startswith("_") or key in {
-                "args",
-                "created",
-                "exc_info",
-                "exc_text",
-                "filename",
-                "funcName",
-                "levelname",
-                "levelno",
-                "lineno",
-                "module",
-                "msecs",
-                "msg",
-                "name",
-                "pathname",
-                "process",
-                "processName",
-                "relativeCreated",
-                "stack_info",
-                "thread",
-                "threadName",
-                "taskName",
-            }:
-                continue
-            payload[key] = value
+            if key not in _STANDARD_ATTRS and not key.startswith("_"):
+                payload[key] = value
         if record.exc_info:
-            payload["exception"] = self.formatException(record.exc_info)
+            payload["exc"] = self.formatException(record.exc_info)
         return json.dumps(payload, ensure_ascii=False, default=str)
 
 
-_configured = False
+class TextFormatter(logging.Formatter):
+    """Formato legible para desarrollo: añade los extras como ``key=value``."""
 
-
-def configure_logging(*, level: str = "INFO", fmt: str = "json") -> None:
-    global _configured
-    if _configured:
-        return
-    handler = logging.StreamHandler(sys.stderr)
-    if fmt == "json":
-        handler.setFormatter(JsonFormatter())
-    else:
-        handler.setFormatter(
-            logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s")
+    def format(self, record: logging.LogRecord) -> str:
+        base = super().format(record)
+        extras = " ".join(
+            f"{key}={value}"
+            for key, value in record.__dict__.items()
+            if key not in _STANDARD_ATTRS and not key.startswith("_")
         )
+        return f"{base} | {extras}" if extras else base
+
+
+_initialized = False
+
+
+def setup_logging(force: bool = False) -> None:
+    """Configura el logger raíz según ``RAG_LOG_LEVEL`` y ``RAG_LOG_FORMAT``.
+
+    Idempotente: solo reconfigura si ``force`` o la primera vez. Conserva los
+    handlers de terceros (p. ej. los de pytest) y solo sustituye el propio.
+    """
+
+    global _initialized
+    if _initialized and not force:
+        return
+
+    settings = get_settings()
+    level = getattr(logging, settings.log_level.upper(), logging.INFO)
+    if settings.log_format.lower() == "json":
+        formatter: logging.Formatter = JsonFormatter()
+    else:
+        formatter = TextFormatter(
+            "%(asctime)s %(levelname)-7s [%(name)s] rid=%(request_id)s %(message)s"
+        )
+
+    # stderr, no stdout: en el servidor MCP stdio, stdout es el canal JSON-RPC.
+    handler = logging.StreamHandler(sys.stderr)
+    handler.setFormatter(formatter)
+    handler.addFilter(ContextFilter())
+    handler._rag_observability = True  # type: ignore[attr-defined]
+
     root = logging.getLogger()
-    root.handlers.clear()
+    for existing in list(root.handlers):
+        if getattr(existing, "_rag_observability", False):
+            root.removeHandler(existing)
     root.addHandler(handler)
-    root.setLevel(level.upper())
-    _configured = True
+    root.setLevel(level)
+
+    # El access log propio de uvicorn es redundante con el middleware HTTP.
+    logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
+    _initialized = True
 
 
 def get_logger(name: str) -> logging.Logger:
+    """Devuelve un logger con el nombre dado (util por defecto en módulos)."""
+
     return logging.getLogger(name)
-
-
-def new_request_id() -> str:
-    return uuid4().hex

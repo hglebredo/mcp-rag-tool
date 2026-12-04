@@ -111,6 +111,7 @@ class Settings(BaseSettings):
         default="json", validation_alias="RAG_LOG_FORMAT"
     )
     log_level: str = Field(default="INFO", validation_alias="RAG_LOG_LEVEL")
+    metrics_enabled: bool = Field(default=True, validation_alias="RAG_METRICS_ENABLED")
 
     # Transporte del servidor MCP
     mcp_transport: Literal["stdio", "sse", "streamable-http"] = Field(

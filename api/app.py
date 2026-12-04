@@ -2,25 +2,81 @@
 
 from __future__ import annotations
 
+import logging
+import time
 from typing import Any, Callable
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
+from config.settings import get_settings
 from rag_agent_tool import __version__
 from rag_agent_tool.agent import tools
 from rag_agent_tool.agent.agentic import converse, rag_answer_agentic
 from rag_agent_tool.ingestion.ingest import ingest
+from rag_agent_tool.ingestion.loaders import SUPPORTED_EXTENSIONS
 from rag_agent_tool.ingestion.scrape import scrape
+from rag_agent_tool.observability import (
+    new_request_id,
+    render_metrics,
+    reset_request_id,
+    set_request_id,
+    setup_logging,
+)
+from rag_agent_tool.observability import metrics as obs
 from rag_agent_tool.retrieval.retrieve import retrieve
 from rag_agent_tool.retrieval.rerank import rerank
 from rag_agent_tool.server import create_server
+
+setup_logging()
+api_logger = logging.getLogger("rag.api")
 
 app = FastAPI(title="MCP RAG Tool", version=__version__)
 
 TOOL_FUNCTIONS: dict[str, Callable[..., Any]] = {
     name: getattr(tools, name) for name in tools.TOOL_NAMES
 }
+
+
+@app.middleware("http")
+async def observability_middleware(request: Request, call_next: Any) -> Any:
+    """Asigna request-id, registra la traza estructurada y mide la latencia."""
+
+    request_id = request.headers.get("x-request-id") or new_request_id()
+    token = set_request_id(request_id)
+    start = time.perf_counter()
+    status = 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        response.headers["X-Request-ID"] = request_id
+        return response
+    finally:
+        duration = time.perf_counter() - start
+        route = request.scope.get("route")
+        # Ruta normalizada para evitar explosión de cardinalidad en 404/sondas.
+        route_path = getattr(route, "path", None) or "<unmatched>"
+        obs.HTTP_REQUESTS.labels(
+            method=request.method, path=route_path, status=str(status)
+        ).inc()
+        obs.HTTP_LATENCY.labels(method=request.method, path=route_path).observe(
+            duration
+        )
+        level = logging.WARNING if status >= 500 else logging.INFO
+        api_logger.log(
+            level,
+            "http_request",
+            extra={
+                "event": "http_request",
+                "method": request.method,
+                "path": request.url.path,
+                "route": route_path,
+                "status": status,
+                "duration_ms": round(duration * 1000, 2),
+            },
+        )
+        reset_request_id(token)
 
 
 class InvokeRequest(BaseModel):
@@ -83,6 +139,16 @@ async def list_tools() -> list[dict[str, Any]]:
 @app.get("/status")
 async def status() -> dict[str, Any]:
     return tools.rag_status()
+
+
+@app.get("/sources")
+def sources() -> dict[str, Any]:
+    """Formatos soportados y directorio de fuentes (usado para diagnóstico/observabilidad)."""
+    return {
+        "supported_formats": sorted(SUPPORTED_EXTENSIONS),
+        "sources_dir": get_settings().sources_dir,
+        "web_enabled": get_settings().allow_web,
+    }
 
 
 @app.post("/ingest")
@@ -188,3 +254,14 @@ async def invoke(name: str, request: InvokeRequest) -> dict[str, Any]:
         return fn(**request.arguments)
     except TypeError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/metrics")
+def metrics_endpoint() -> PlainTextResponse:
+    """Métricas del sistema en formato Prometheus (text/plain; version=0.0.4)."""
+
+    if not get_settings().metrics_enabled:
+        raise HTTPException(
+            status_code=404, detail="metrics deshabilitadas (RAG_METRICS_ENABLED=false)"
+        )
+    return PlainTextResponse(render_metrics(), media_type="text/plain; version=0.0.4")

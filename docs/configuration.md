@@ -43,6 +43,7 @@ transporte MCP (`MCP_TRANSPORT`).
 | `RAG_RETRY_BACKOFF_SECONDS` | `0.5` | backoff base |
 | `RAG_LOG_FORMAT` | `json` | `json` o `text` |
 | `RAG_LOG_LEVEL` | `INFO` | nivel de logs |
+| `RAG_METRICS_ENABLED` | `true` | expone `GET /metrics` (Prometheus); `false` deshabilita |
 
 Copia `.env.example` a `.env` y ajusta los valores del despliegue.
 
