@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-from time import perf_counter
 from typing import Any
 
 from sqlalchemy import delete, select
@@ -132,6 +131,74 @@ def retrieve(
                 "duration_ms": round(duration * 1000, 2),
             },
         )
+
+
+def semantic_search(
+    query: str,
+    *,
+    top_k: int | None = None,
+    source: str | None = None,
+    collection: str | None = None,
+) -> dict[str, Any]:
+    """Recupera chunks relevantes; si no hay resultados, reformula con LLM y reintenta.
+
+    Returns:
+        dict con `found`, `chunks`, `reformulated` (consulta original o reformulada).
+    """
+    settings = get_settings()
+    coll = collection or settings.collection_name
+    k = max(1, min(top_k or settings.default_top_k, settings.max_top_k))
+
+    chunks = retrieve(
+        query, top_k=k, source=source, collection=coll, use_cache=False
+    )
+    reformulated = query
+    if not chunks:
+        reformulated = _reformulate(query)
+        chunks = retrieve(
+            reformulated, top_k=k, source=source, collection=coll, use_cache=False
+        )
+
+    if use_cache:
+        init_db()
+        with session_scope() as session:
+            cached = _cache_get(session, cache_key)
+        if cached is not None:
+            return cached
+
+    init_db()
+    with session_scope() as session:
+        stmt = (
+            select(Chunk, distance)
+            .where(Chunk.collection == coll)
+            .order_by(distance.asc())
+            .limit(k)
+        )
+        if source:
+            stmt = stmt.where(Chunk.source == source)
+        rows = session.execute(stmt).all()
+
+    results: list[dict[str, Any]] = []
+    for chunk, dist in rows:
+        score = 1.0 - float(dist)
+        if score < settings.min_score:
+            continue
+        results.append(
+            {
+                "id": chunk.id,
+                "source": chunk.source,
+                "content": chunk.content,
+                "score": round(score, 6),
+                "metadata": chunk.metadata_ or {},
+            }
+        )
+
+    if use_cache:
+        init_db()
+        with session_scope() as session:
+            _cache_set(session, cache_key, results)
+
+    return results
 
 
 def semantic_search(
