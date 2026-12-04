@@ -53,6 +53,7 @@ class AnswerRequest(BaseModel):
     history: list[dict[str, str]] | None = None
     session_id: str | None = None
     agentic: bool = False
+    hitl: bool = False
 
 
 def _run(fn: Callable[..., Any], **kwargs: Any) -> dict[str, Any]:
@@ -112,15 +113,70 @@ def retrieve_endpoint(request: RetrieveRequest) -> dict[str, Any]:
 
 @app.post("/answer")
 def answer_endpoint(request: AnswerRequest) -> dict[str, Any]:
-    fn = rag_answer_agentic if request.agentic else converse
-    return _run(
-        fn,
-        question=request.question,
-        top_k=request.top_k,
-        source=request.source,
-        history=request.history,
-        session_id=request.session_id,
+    fn = rag_answer_agentic if (request.agentic or request.hitl) else converse
+    kwargs: dict[str, Any] = {
+        "question": request.question,
+        "top_k": request.top_k,
+        "source": request.source,
+        "history": request.history,
+        "session_id": request.session_id,
+    }
+    if fn is rag_answer_agentic and request.hitl:
+        kwargs["hitl"] = request.hitl
+    return _run(fn, **kwargs)
+
+
+class ResumeRequest(BaseModel):
+    """Reanuda una acción pausada por HITL con la decisión humana."""
+
+    pending: dict[str, Any]
+    approved: bool
+    note: str = ""
+    edited_chunks: list[dict[str, Any]] | None = None
+    edited_answer: str | None = None
+
+
+@app.post("/answer/resume")
+def answer_resume(request: ResumeRequest) -> dict[str, Any]:
+    """Reanuda tras aprobación/rechazo humano (human-in-the-loop)."""
+    from rag_agent_tool.agent.agentic import resume_agentic
+    from rag_agent_tool.agent.hitl import HumanDecision
+
+    decision = HumanDecision(
+        approved=request.approved,
+        note=request.note,
+        edited_chunks=request.edited_chunks,
+        edited_answer=request.edited_answer,
     )
+    return _run(resume_agentic, pending=request.pending, decision=decision)
+
+
+class EvaluateRequest(BaseModel):
+    question: str = Field(..., min_length=1)
+    top_k: int | None = Field(default=None, ge=1, le=100)
+    source: str | None = None
+    agentic: bool = False
+
+
+@app.post("/evaluate")
+def evaluate_endpoint(request: EvaluateRequest) -> dict[str, Any]:
+    """Ejecuta RAG sobre una pregunta y devuelve métricas (LLM-as-judge)."""
+    from rag_agent_tool.evaluation.metrics import evaluate_question
+
+    if not request.question.strip():
+        raise HTTPException(status_code=400, detail="question no puede estar vacía")
+    try:
+        result = evaluate_question(
+            request.question, top_k=request.top_k, source=request.source
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "question": request.question,
+        "answer": result.get("answer", ""),
+        "sources": result.get("sources", []),
+        "metrics": result.get("metrics", {}),
+    }
 
 
 @app.post("/tools/{name}/invoke")

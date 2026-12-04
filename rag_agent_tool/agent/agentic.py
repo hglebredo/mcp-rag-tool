@@ -9,6 +9,10 @@ Funciones públicas:
 - ``rag_answer_agentic``: entrada principal del modo agéntico.
 - ``resume_agentic``: reanuda (o reporta) una sesión agéntica.
 - ``converse``: compatibilidad con el contrato existente de ``rag_converse``.
+
+Con ``hitl=True`` (o ``RAG_AGENTIC_HITL=true``) el bucle pausa antes de
+generar la respuesta: devuelve un ``PendingApproval`` serializable y la
+respuesta solo se genera tras ``resume_agentic(state, decision)``.
 """
 
 from __future__ import annotations
@@ -16,6 +20,7 @@ from __future__ import annotations
 from typing import Any, Callable, Optional
 
 from config.settings import get_settings
+from rag_agent_tool.agent.hitl import HitlAction, HumanDecision, PendingApproval
 from rag_agent_tool.generation.generator import answer as _default_answer
 from rag_agent_tool.observability.logging import get_logger
 from rag_agent_tool.retrieval.retrieve import retrieve as _default_retrieve
@@ -85,6 +90,7 @@ def rag_answer_agentic(
     chat_fn: Callable[[list[dict[str, str]]], str] = _default_chat,
     session_id: Optional[str] = None,
     history: Optional[list[dict[str, str]]] = None,
+    hitl: bool | None = None,
 ) -> dict[str, Any]:
     """Bucle agéntico retrieve → grade → (rewrite → retrieve)* → answer.
 
@@ -96,23 +102,44 @@ def rag_answer_agentic(
         retrieve_fn / answer_fn / grade_fn / rewrite_fn: inyección para tests.
         chat_fn: cliente de chat para reescritura (solo si no se inyecta rewrite_fn).
         session_id / history: trazabilidad conversacional.
+        hitl: Pausa antes de generar (usa RAG_AGENTIC_HITL si se omite).
 
     Returns:
         dict con `answer`, `sources`, `context_chunks`, `model`, `temperature`,
         `agentic` (enabled, steps, final_query) e `history`.
+        Con ``hitl=True`` el bucle pausa: devuelve ``pending_approval`` y
+        un ``PendingApproval`` serializable en ``pending``; la respuesta solo
+        se genera tras ``resume_agentic(state, decision)``.
     """
     settings = get_settings()
     history = history or []
     steps_limit = max(1, max_steps if max_steps is not None else settings.agentic_max_steps)
+    hitl_on = settings.agentic_hitl if hitl is None else hitl
 
     retrieve = retrieve_fn or _default_retrieve
     answer = answer_fn or _default_answer
 
     current_question = question
     last_result: Optional[dict[str, Any]] = None
+    steps: list[dict[str, Any]] = []
+    proposed_chunks: list[dict[str, Any]] = []
 
     for step in range(1, steps_limit + 1):
         chunks = retrieve(current_question, top_k=top_k, source=source)
+        steps.append(
+            {
+                "step": "retrieve",
+                "attempt": step,
+                "query": current_question,
+                "chunks": len(chunks),
+            }
+        )
+        for chunk in chunks:
+            if chunk not in proposed_chunks:
+                proposed_chunks.append(chunk)
+        if hitl_on:
+            # HITL: pausa antes de generar la respuesta; no se llama a answer().
+            break
         last_result = answer(
             current_question, top_k=top_k, source=source, chunks=chunks
         )
@@ -145,29 +172,108 @@ def rag_answer_agentic(
             extra={"step": step, "query": current_question},
         )
 
-    # Salvaguardia: nunca se sale del bucle sin devolver.
+    if hitl_on:
+        # HITL: pausa antes de generar la respuesta final.
+        pending = PendingApproval(
+            action=HitlAction.ANSWER,
+            question=question,
+            query=current_question,
+            source=source,
+            top_k=top_k,
+            chunks=proposed_chunks,
+            steps=steps,
+            history=history,
+        )
+        return {
+            "agentic": True,
+            "pending_approval": True,
+            "approved": None,
+            "answer": None,
+            "question": question,
+            "query": current_question,
+            "retrieval_steps": sum(1 for s in steps if s.get("step") == "retrieve"),
+            "steps": steps,
+            "proposed_chunks": proposed_chunks,
+            "pending": pending.to_dict(),
+            "session_id": session_id,
+            "session": history,
+        }
+
+    # Salvaguarda: nunca se sale del bucle sin devolver.
     assert last_result is not None
     return last_result
 
 
 def resume_agentic(
-    session_id: str,
+    pending: PendingApproval | dict[str, Any] | str,
+    decision: HumanDecision | dict[str, Any] | None = None,
     *,
-    history: Optional[list[dict[str, str]]] = None,
+    answer_fn: Optional[Callable[..., dict[str, Any]]] = None,
 ) -> dict[str, Any]:
-    """Reanuda una sesión agéntica.
+    """Reanuda una acción pausada (HITL) con la decisión humana.
 
-    Devuelve el estado conocido de la sesión. Si no hay sesión persistente,
-    indica que no se pudo reanudar (degradación elegante).
+    - ``approved=True``: genera con ``edited_chunks`` o con los chunks
+      propuestos; si ``edited_answer`` está presente, no se llama al LLM.
+    - ``approved=False``: no se genera; se devuelve rechazo con la traza.
+    - Si ``pending`` es un ``str`` (legado), no hay sesión persistente y se
+      devuelve el estado conocido.
     """
-    return {
-        "session_id": session_id,
-        "resumed": False,
-        "history": history or [],
-        "agentic": {"enabled": True, "steps": 0, "final_query": None},
-        "answer": "No hay sesión agéntica persistente para reanudar.",
-        "sources": [],
+    if isinstance(pending, str):
+        return {
+            "session_id": pending,
+            "resumed": False,
+            "history": [],
+            "agentic": {"enabled": True, "steps": 0, "final_query": None},
+            "answer": "No hay sesión agéntica persistente para reanudar.",
+            "sources": [],
+        }
+    if isinstance(pending, dict):
+        pending = PendingApproval.from_dict(pending)
+    if isinstance(decision, dict):
+        decision = HumanDecision.from_dict(decision)
+    if decision is None:
+        raise ValueError("Se requiere una decisión (HumanDecision) para reanudar")
+
+    question = pending.question or ""
+    retrieval_steps = sum(1 for s in pending.steps if s.get("step") == "retrieve")
+    base = {
+        "agentic": True,
+        "question": question,
+        "query": pending.query,
+        "approved": decision.approved,
+        "note": decision.note,
+        "retrieval_steps": retrieval_steps,
+        "steps": pending.steps,
+        "history": list(pending.history or []),
     }
+
+    if not decision.approved:
+        return {**base, "answer": None, "rejected": True}
+
+    if decision.edited_answer is not None:
+        chunks = (
+            decision.edited_chunks if decision.edited_chunks is not None else pending.chunks
+        )
+        return {
+            **base,
+            "answer": decision.edited_answer,
+            "rejected": False,
+            "sources": sorted({c.get("source", "") for c in chunks if c.get("source")}),
+            "context_chunks": len(chunks),
+            "edited_answer": True,
+        }
+
+    chunks = decision.edited_chunks if decision.edited_chunks is not None else pending.chunks
+    answer = answer_fn or _default_answer
+    updated_history = list(pending.history or [])
+    if question:
+        updated_history.append({"role": "user", "content": question})
+    result = answer(question, top_k=pending.top_k, source=pending.source, chunks=chunks)
+    updated_history.append({"role": "assistant", "content": result.get("answer", "")})
+    result = {**result, **base, "rejected": False}
+    result["history"] = updated_history
+    result["session"] = updated_history
+    return result
 
 
 def converse(
