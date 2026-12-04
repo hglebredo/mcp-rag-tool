@@ -60,6 +60,15 @@ class Settings(BaseSettings):
     max_top_k: int = Field(default=50, validation_alias="RAG_MAX_TOP_K")
     cache_enabled: bool = Field(default=True, validation_alias="RAG_CACHE_ENABLED")
     cache_ttl_seconds: int = Field(default=300, validation_alias="RAG_CACHE_TTL_SECONDS")
+    min_score: float = Field(default=0.0, validation_alias="RAG_MIN_SCORE")
+
+    # Reranking opcional
+    rerank_enabled: bool = Field(default=False, validation_alias="RAG_RERANK_ENABLED")
+    rerank_model: str = Field(default="gpt-4o-mini", validation_alias="RAG_RERANK_MODEL")
+    rerank_top_k: int = Field(default=10, validation_alias="RAG_RERANK_TOP_K")
+    rerank_threshold: float = Field(
+        default=0.5, validation_alias="RAG_RERANK_THRESHOLD"
+    )
 
     # Capacidades opcionales
     allow_web: bool = Field(default=False, validation_alias="RAG_ALLOW_WEB")
@@ -86,7 +95,7 @@ class Settings(BaseSettings):
         default="mcp-rag-tool/1.0", validation_alias="RAG_SCRAPING_USER_AGENT"
     )
     agentic_enabled: bool = Field(default=False, validation_alias="RAG_AGENTIC_ENABLED")
-    agentic_max_steps: int = Field(default=3, validation_alias="RAG_AGENTIC_MAX_STEPS")
+    agentic_max_steps: int = Field(default=2, validation_alias="RAG_AGENTIC_MAX_STEPS")
     agentic_hitl: bool = Field(default=False, validation_alias="RAG_AGENTIC_HITL")
     session_enabled: bool = Field(default=False, validation_alias="RAG_SESSION_ENABLED")
 

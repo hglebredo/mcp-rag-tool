@@ -20,9 +20,11 @@ def answer(
     *,
     top_k: int | None = None,
     source: str | None = None,
+    chunks: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     settings = get_settings()
-    chunks = retrieve(question, top_k=top_k, source=source)
+    if chunks is None:
+        chunks = retrieve(question, top_k=top_k, source=source)
     if not chunks:
         return {
             "question": question,
