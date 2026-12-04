@@ -13,12 +13,14 @@ transporte MCP (`MCP_TRANSPORT`).
 | `RAG_LLM_TEMPERATURE` | `0` | temperatura (0 para determinismo) |
 | `RAG_LLM_MAX_TOKENS` | `1024` | límite de salida |
 | `RAG_EMBEDDING_MODEL` | `text-embedding-3-small` | modelo de embeddings |
-| `RAG_EMBEDDING_DIM` | `1536` | dimensión esperada |
+| `RAG_EMBEDDING_DIMENSION` | `1536` | dimensión esperada (alias: `RAG_EMBEDDING_DIM`) |
+| `RAG_EMBEDDING_BATCH_SIZE` | `64` | textos por llamada de embeddings |
 | `RAG_EMBEDDING_BASE_URL` | — | endpoint de embeddings |
 | `RAG_EMBEDDING_API_KEY` | — | API key de embeddings |
 | `RAG_JUDGE_MODEL` | `gpt-4o-mini` | LLM-as-judge (FEAT008) |
 | `RAG_DATABASE_URL` | `postgresql+psycopg://postgres:postgres@localhost:5432/rag` | PostgreSQL + pgvector |
 | `RAG_COLLECTION_NAME` | `default` | colección lógica |
+| `RAG_SOURCES_DIR` | `data/sources` | directorio de fuentes para ingesta masiva |
 | `RAG_CHUNK_SIZE` | `1000` | tamaño de chunk |
 | `RAG_CHUNK_OVERLAP` | `150` | solapamiento |
 | `RAG_DEFAULT_TOP_K` | `5` | top-k por defecto |
@@ -27,9 +29,11 @@ transporte MCP (`MCP_TRANSPORT`).
 | `RAG_CACHE_TTL_SECONDS` | `300` | TTL de caché |
 | `RAG_ALLOW_WEB` | `false` | permite cargar URLs |
 | `RAG_ALLOW_SCRAPING` | `false` | permite `rag_scrape` |
-| `RAG_SCRAPE_MAX_DEPTH` | `2` | profundidad BFS |
-| `RAG_SCRAPE_MAX_PAGES` | `25` | páginas máximas |
-| `RAG_SCRAPE_DIR` | `data/scraped` | destino de páginas guardadas |
+| `RAG_SCRAPING_MAX_DEPTH` | `2` | profundidad BFS (alias: `RAG_SCRAPE_MAX_DEPTH`) |
+| `RAG_SCRAPING_MAX_PAGES` | `25` | páginas máximas (alias: `RAG_SCRAPE_MAX_PAGES`) |
+| `RAG_SCRAPING_TIMEOUT` | `30` | timeout HTTP por página |
+| `RAG_SCRAPING_DIR` | `data/scraped` | destino de páginas guardadas (alias: `RAG_SCRAPE_DIR`) |
+| `RAG_SCRAPING_USER_AGENT` | `mcp-rag-tool/1.0` | User-Agent de scraping y URLs |
 | `RAG_AGENTIC_ENABLED` | `false` | activa el bucle agéntico |
 | `RAG_AGENTIC_MAX_STEPS` | `3` | pasos máximos |
 | `RAG_AGENTIC_HITL` | `false` | pausa HITL (FEAT007) |
@@ -41,3 +45,12 @@ transporte MCP (`MCP_TRANSPORT`).
 | `RAG_LOG_LEVEL` | `INFO` | nivel de logs |
 
 Copia `.env.example` a `.env` y ajusta los valores del despliegue.
+
+## Resolución de fuentes
+
+Una fuente de `POST /ingest`, `rag_reingest` o del CLI puede ser:
+
+1. una URL `http(s)` (requiere `RAG_ALLOW_WEB=true`);
+2. una ruta absoluta o relativa al directorio de trabajo;
+3. un nombre relativo a `RAG_SOURCES_DIR`;
+4. un directorio, que se recorre recursivamente buscando extensiones soportadas.
