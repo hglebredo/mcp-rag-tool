@@ -25,20 +25,28 @@ def get_llm_client(*, for_embeddings: bool = False) -> OpenAI:
 
 
 def embed_texts(texts: list[str]) -> list[list[float]]:
+    """Genera embeddings por lotes (RAG_EMBEDDING_BATCH_SIZE) conservando el orden."""
     settings = get_settings()
     if not texts:
         return []
     client = get_llm_client(for_embeddings=True)
+    batch_size = max(1, settings.embedding_batch_size)
 
-    def _call() -> list[list[float]]:
-        resp = client.embeddings.create(model=settings.embedding_model, input=texts)
-        return [item.embedding for item in resp.data]
+    def _embed_batch(batch: list[str]) -> list[list[float]]:
+        def _call() -> list[list[float]]:
+            resp = client.embeddings.create(model=settings.embedding_model, input=batch)
+            return [item.embedding for item in resp.data]
 
-    return with_retry(
-        _call,
-        max_retries=settings.max_retries,
-        backoff_seconds=settings.retry_backoff_seconds,
-    )
+        return with_retry(
+            _call,
+            max_retries=settings.max_retries,
+            backoff_seconds=settings.retry_backoff_seconds,
+        )
+
+    embeddings: list[list[float]] = []
+    for start in range(0, len(texts), batch_size):
+        embeddings.extend(_embed_batch(texts[start : start + batch_size]))
+    return embeddings
 
 
 def chat_completion(messages: list[dict[str, str]]) -> str:

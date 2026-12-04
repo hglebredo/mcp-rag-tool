@@ -9,14 +9,18 @@ se controla con `MCP_TRANSPORT`.
 
 ## Estado de esta fase
 
-Implementada la fase **FEAT001 + US001**:
+Implementadas las fases **FEAT001 + US001** y **FEAT002 + US002**:
 
 - Servidor MCP vía SDK de Python (`MCPServer`, antiguo `FastMCP`) en `rag_agent_tool/server.py`.
 - Contrato único de tools, con firmas tipadas, docstrings y `@track_tool`.
 - Recuperación semántica con pgvector, respuesta determinista con citas y modo agéntico básico.
-- Ingesta multi-formato y scraping BFS como base para las siguientes features.
-- API REST mínima con `GET /tools`, `GET /status` y `POST /tools/{name}/invoke`.
-- Tests de contrato, MCP y del caso de uso US001.
+- Ingesta multi-formato: PDF, DOCX, TXT/MD, CSV, XLSX/XLS, HTML y URLs.
+- Preprocesado, deduplicación, chunking con solapamiento (y chunking semántico opcional).
+- Scraping BFS con límites de profundidad/páginas, guardado e indexado.
+- Ingesta idempotente: reemplaza chunks y limpia la caché.
+- API REST con `POST /ingest`, `POST /scrape`, `GET /tools`, `GET /status` y
+  `POST /tools/{name}/invoke`.
+- Tests de contrato, MCP, ingesta y del caso de uso US001/US002.
 
 ## Estructura
 
@@ -24,10 +28,19 @@ Implementada la fase **FEAT001 + US001**:
 config/                settings (RAG_* / MCP_TRANSPORT)
 db/                    modelos y sesiones PostgreSQL + pgvector
 rag_agent_tool/
-├── agent/             tools.py (contrato), agentic.py (bucle), server.py
-├── ingestion/         loaders, chunking, ingest, scrape
+├── ingestion/
+│   ├── loaders.py         PDF, DOCX, TXT/MD, CSV, XLSX/XLS, HTML, URLs
+│   ├── preprocessing.py   normalización de texto
+│   ├── chunking.py        cortes por párrafo/frase con solapamiento
+│   ├── semantic_chunking.py
+│   ├── embeddings.py      embeddings por lotes
+│   ├── dedup.py           deduplicación de chunks
+│   ├── ingest.py          pipeline + CLI
+│   ├── scrape.py          fachada de scraping
+│   └── scraping/          crawler BFS
 ├── retrieval/         retrieve, rerank
 ├── generation/        prompt determinista, generator con citas
+├── agent/             tools.py (contrato), agentic.py
 ├── observability/     logs JSON, request-id, métricas opcionales
 ├── utils/             reintentos con backoff, cliente OpenAI-compatible
 ├── evaluation/        (reservado para FEAT008)
@@ -61,6 +74,37 @@ uvicorn api.app:app --host 0.0.0.0 --port 8000
 curl http://localhost:8000/tools
 ```
 
+## Ingesta
+
+Coloca los archivos en `RAG_SOURCES_DIR` (`data/sources` por defecto) y ejecuta:
+
+```bash
+python -m rag_agent_tool.ingestion.ingest
+```
+
+También puedes indexar una fuente concreta o reindexar todo:
+
+```bash
+python -m rag_agent_tool.ingestion.ingest data/sources/manual.pdf
+python -m rag_agent_tool.ingestion.ingest --reingest
+```
+
+O usar la API:
+
+```bash
+curl -X POST http://localhost:8000/ingest \
+  -H "Content-Type: application/json" \
+  -d '{"source": "manual.pdf"}'
+
+curl -X POST http://localhost:8000/scrape \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://example.com", "max_depth": 1, "ingest": true}'
+```
+
+Formatos: PDF, DOCX, TXT/MD, CSV, XLSX/XLS, HTML y URLs. Las URLs requieren
+`RAG_ALLOW_WEB=true`; el crawling requiere `RAG_ALLOW_SCRAPING=true`. Detalle en
+[`docs/ingestion.md`](docs/ingestion.md).
+
 ## Tools MCP
 
 | Tool | Parámetros | Retorno |
@@ -70,10 +114,11 @@ curl http://localhost:8000/tools
 | `rag_answer` | `question`, `top_k?`, `source?`, `session_id?` | respuesta + fuentes + metadatos |
 | `rag_converse` | `question`, `top_k?`, `source?`, `history?`, `session_id?` | respuesta agéntica multi-turno |
 | `rag_reingest` | `source?` | resultado de reindexado |
-| `rag_scrape` | `url`, `max_depth?`, `max_pages?`, `save?`, `ingest?` | páginas arrastradas + ingestadas |
-| `rag_status` | — | estado del sistema |
+| `rag_scrape` | `url`, `max_depth?`, `max_pages?`, `save?`, `ingest?` | páginas rastreadas + ingestadas |
+| `rag_status` | - | estado del sistema |
 
-Detalle del contrato: [`docs/agent.md`](docs/agent.md). Variables: [`docs/configuration.md`](docs/configuration.md).
+Detalle del contrato: [`docs/agent.md`](docs/agent.md). Variables:
+[`docs/configuration.md`](docs/configuration.md).
 
 ## Tests
 
@@ -81,8 +126,9 @@ Detalle del contrato: [`docs/agent.md`](docs/agent.md). Variables: [`docs/config
 python -m pytest
 ```
 
-Los tests no requieren PostgreSQL ni API key: mockean recuperación/generación y
-comprueban el contrato MCP, la paridad con REST y el flujo de US001.
+Los tests no requieren PostgreSQL ni API key: mockean recuperación/generación,
+embeddings, sesiones de BD y HTTP, y comprueban el contrato MCP, la paridad con
+REST, los loaders, la idempotencia y el crawling.
 
 ## Notas de compatibilidad
 
@@ -91,3 +137,5 @@ comprueban el contrato MCP, la paridad con REST y el flujo de US001.
 - Los logs se escriben por **stderr** para no contaminar el canal stdio de MCP.
 - `rag_status` devuelve `degraded` si PostgreSQL no está accesible; el resto de
   tools devuelven el error correspondiente.
+- Los nombres `RAG_SCRAPE_MAX_*` y `RAG_SCRAPE_DIR` siguen aceptándose como alias
+  de `RAG_SCRAPING_MAX_*` y `RAG_SCRAPING_DIR`.

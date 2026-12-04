@@ -6,6 +6,24 @@ import pytest
 
 
 @pytest.fixture
+def settings_env(monkeypatch: pytest.MonkeyPatch):
+    """Aplica variables RAG_* y refresca la caché de `get_settings`."""
+    from config.settings import get_settings, reset_settings
+
+    def _apply(**values: object):
+        for key, value in values.items():
+            if isinstance(value, bool):
+                value = "true" if value else "false"
+            monkeypatch.setenv(key, str(value))
+        reset_settings()
+        return get_settings()
+
+    reset_settings()
+    yield _apply
+    reset_settings()
+
+
+@pytest.fixture
 def fake_retrieve(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
     chunks = [
         {
