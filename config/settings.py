@@ -9,7 +9,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -30,7 +30,13 @@ class Settings(BaseSettings):
     embedding_model: str = Field(
         default="text-embedding-3-small", validation_alias="RAG_EMBEDDING_MODEL"
     )
-    embedding_dim: int = Field(default=1536, validation_alias="RAG_EMBEDDING_DIM")
+    embedding_dim: int = Field(
+        default=1536,
+        validation_alias=AliasChoices("RAG_EMBEDDING_DIMENSION", "RAG_EMBEDDING_DIM"),
+    )
+    embedding_batch_size: int = Field(
+        default=64, validation_alias="RAG_EMBEDDING_BATCH_SIZE"
+    )
     embedding_base_url: str | None = Field(
         default=None, validation_alias="RAG_EMBEDDING_BASE_URL"
     )
@@ -45,6 +51,7 @@ class Settings(BaseSettings):
         validation_alias="RAG_DATABASE_URL",
     )
     collection_name: str = Field(default="default", validation_alias="RAG_COLLECTION_NAME")
+    sources_dir: str = Field(default="data/sources", validation_alias="RAG_SOURCES_DIR")
 
     # Chunking y recuperación
     chunk_size: int = Field(default=1000, validation_alias="RAG_CHUNK_SIZE")
@@ -53,15 +60,42 @@ class Settings(BaseSettings):
     max_top_k: int = Field(default=50, validation_alias="RAG_MAX_TOP_K")
     cache_enabled: bool = Field(default=True, validation_alias="RAG_CACHE_ENABLED")
     cache_ttl_seconds: int = Field(default=300, validation_alias="RAG_CACHE_TTL_SECONDS")
+    min_score: float = Field(default=0.0, validation_alias="RAG_MIN_SCORE")
+
+    # Reranking opcional
+    rerank_enabled: bool = Field(default=False, validation_alias="RAG_RERANK_ENABLED")
+    rerank_model: str = Field(default="gpt-4o-mini", validation_alias="RAG_RERANK_MODEL")
+    rerank_top_k: int = Field(default=10, validation_alias="RAG_RERANK_TOP_K")
+    rerank_threshold: float = Field(
+        default=0.5, validation_alias="RAG_RERANK_THRESHOLD"
+    )
 
     # Capacidades opcionales
     allow_web: bool = Field(default=False, validation_alias="RAG_ALLOW_WEB")
     allow_scraping: bool = Field(default=False, validation_alias="RAG_ALLOW_SCRAPING")
-    scrape_max_depth: int = Field(default=2, validation_alias="RAG_SCRAPE_MAX_DEPTH")
-    scrape_max_pages: int = Field(default=25, validation_alias="RAG_SCRAPE_MAX_PAGES")
-    scrape_dir: str = Field(default="data/scraped", validation_alias="RAG_SCRAPE_DIR")
+    scrape_max_depth: int = Field(
+        default=2,
+        validation_alias=AliasChoices("RAG_SCRAPING_MAX_DEPTH", "RAG_SCRAPE_MAX_DEPTH"),
+    )
+    scrape_max_pages: int = Field(
+        default=25,
+        validation_alias=AliasChoices("RAG_SCRAPING_MAX_PAGES", "RAG_SCRAPE_MAX_PAGES"),
+    )
+    scrape_dir: str = Field(
+        default="data/scraped",
+        validation_alias=AliasChoices("RAG_SCRAPING_DIR", "RAG_SCRAPE_DIR"),
+    )
+    scraping_timeout_seconds: float = Field(
+        default=30.0,
+        validation_alias=AliasChoices(
+            "RAG_SCRAPING_TIMEOUT", "RAG_SCRAPING_TIMEOUT_SECONDS"
+        ),
+    )
+    scraping_user_agent: str = Field(
+        default="mcp-rag-tool/1.0", validation_alias="RAG_SCRAPING_USER_AGENT"
+    )
     agentic_enabled: bool = Field(default=False, validation_alias="RAG_AGENTIC_ENABLED")
-    agentic_max_steps: int = Field(default=3, validation_alias="RAG_AGENTIC_MAX_STEPS")
+    agentic_max_steps: int = Field(default=2, validation_alias="RAG_AGENTIC_MAX_STEPS")
     agentic_hitl: bool = Field(default=False, validation_alias="RAG_AGENTIC_HITL")
     session_enabled: bool = Field(default=False, validation_alias="RAG_SESSION_ENABLED")
 

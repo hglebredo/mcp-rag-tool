@@ -52,11 +52,14 @@ deshabilitado responde como `rag_answer` y marca `agentic.enabled=false`.
 
 ### `rag_reingest(source?)`
 
-Reindexa una fuente concreta o todas las fuentes de la colección actual.
+Reindexa una fuente concreta o todas las fuentes de la colección actual. Cada
+reindexación reemplaza los chunks de la fuente y vacía la caché. Si la colección
+está vacía y no se indica `source`, intenta indexar `RAG_SOURCES_DIR`.
 
 ### `rag_scrape(url, max_depth?, max_pages?, save?, ingest?)`
 
-Rastreo BFS con `httpx` + BeautifulSoup. Requiere `RAG_ALLOW_SCRAPING=true`.
+Rastreo BFS con `httpx` + BeautifulSoup, limitado al mismo dominio. Requiere
+`RAG_ALLOW_SCRAPING=true`. El timeout por página es `RAG_SCRAPING_TIMEOUT`.
 
 ### `rag_status()`
 
@@ -68,3 +71,6 @@ configuración activa. Devuelve `degraded` si la BD no responde.
 - `GET /tools`: nombre, descripción e `input_schema` de cada tool.
 - `GET /status`: mismo resultado que `rag_status`.
 - `POST /tools/{name}/invoke` con `{"arguments": {...}}`: ejecuta la tool.
+- `POST /ingest` con `{"source": "..."}`: indexa una fuente o directorio.
+- `POST /scrape` con `{"url": "...", "max_depth?": 0, "max_pages?": 0,
+  "save?": false, "ingest?": false}`: rastrea e indexa opcionalmente.
