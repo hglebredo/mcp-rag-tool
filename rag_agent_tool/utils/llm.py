@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any
+import json
+from typing import Any, Callable
 
 from openai import OpenAI
 
@@ -49,13 +50,13 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
     return embeddings
 
 
-def chat_completion(messages: list[dict[str, str]]) -> str:
+def chat_completion(messages: list[dict[str, str]], *, model: str | None = None) -> str:
     settings = get_settings()
     client = get_llm_client()
 
     def _call() -> str:
         resp = client.chat.completions.create(
-            model=settings.llm_model,
+            model=model or settings.llm_model,
             messages=messages,
             temperature=settings.llm_temperature,
             max_tokens=settings.llm_max_tokens,
@@ -68,3 +69,35 @@ def chat_completion(messages: list[dict[str, str]]) -> str:
         max_retries=settings.max_retries,
         backoff_seconds=settings.retry_backoff_seconds,
     )
+
+
+ChatFn = Callable[[str], str]
+
+
+def parse_json_object(raw: str) -> dict:
+    """Extrae el primer objeto JSON de una respuesta del modelo."""
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        start, end = raw.find("{"), raw.rfind("}")
+        if start != -1 and end > start:
+            return json.loads(raw[start : end + 1])
+        raise ValueError(f"El modelo no devolvió JSON válido: {raw[:200]!r}") from None
+
+
+def chat_json(
+    prompt: str,
+    *,
+    model: str | None = None,
+    chat: ChatFn | None = None,
+    component: str = "llm",
+) -> dict:
+    """Pedir una respuesta JSON, usando ``chat`` como transporte si se inyecta."""
+    if chat is not None:
+        return parse_json_object(chat(prompt))
+    # El juez usa RAG_JUDGE_MODEL por defecto.
+    raw = chat_completion(
+        [{"role": "user", "content": prompt}],
+        model=model or get_settings().judge_model,
+    )
+    return parse_json_object(raw)
