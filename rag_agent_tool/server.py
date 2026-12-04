@@ -15,7 +15,7 @@ from rag_agent_tool.agent.tools import (
     rag_scrape,
     rag_status,
 )
-from rag_agent_tool.observability.logging import configure_logging
+from rag_agent_tool.observability.logging import setup_logging
 
 
 def create_server() -> MCPServer:
@@ -44,7 +44,7 @@ mcp = create_server()
 
 def main() -> None:
     settings = get_settings()
-    configure_logging(level=settings.log_level, fmt=settings.log_format)
+    setup_logging()
     mcp.run(transport=settings.mcp_transport)
 
 

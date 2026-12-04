@@ -5,6 +5,15 @@ from __future__ import annotations
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _reset_metrics():
+    """Aísla las métricas entre pruebas (los counters son globales)."""
+    from rag_agent_tool.observability.metrics import reset_metrics
+
+    reset_metrics()
+    yield
+
+
 @pytest.fixture
 def settings_env(monkeypatch: pytest.MonkeyPatch):
     """Aplica variables RAG_* y refresca la caché de `get_settings`."""
