@@ -38,9 +38,11 @@ transporte MCP (`MCP_TRANSPORT`).
 | `RAG_AGENTIC_MAX_STEPS` | `3` | pasos máximos |
 | `RAG_AGENTIC_HITL` | `false` | pausa HITL (FEAT007) |
 | `RAG_SESSION_ENABLED` | `false` | persistencia de sesiones |
-| `RAG_REQUEST_TIMEOUT_SECONDS` | `30` | timeout HTTP/LLM |
-| `RAG_MAX_RETRIES` | `3` | reintentos |
+| `RAG_REQUEST_TIMEOUT_SECONDS` | `30` | timeout HTTP (web/scraping) |
+| `RAG_LLM_MAX_RETRIES` | `3` | reintentos del LLM/embeddings |
 | `RAG_RETRY_BACKOFF_SECONDS` | `0.5` | backoff base |
+| `RAG_LLM_TIMEOUT_SECONDS` | `120` | timeout de llamadas al LLM |
+| `RAG_EMBEDDING_TIMEOUT_SECONDS` | `60` | timeout de llamadas de embeddings |
 | `RAG_LOG_FORMAT` | `json` | `json` o `text` |
 | `RAG_LOG_LEVEL` | `INFO` | nivel de logs |
 | `RAG_METRICS_ENABLED` | `true` | expone `GET /metrics` (Prometheus); `false` deshabilita |

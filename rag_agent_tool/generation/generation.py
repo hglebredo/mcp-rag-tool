@@ -16,7 +16,7 @@ import hashlib
 import re
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from config.settings import get_settings
@@ -86,7 +86,7 @@ class Generator:
         with session_scope() as session:
             stmt = (
                 insert(CacheEntry)
-                .values(key=key, value=value, expires_at=expires_at)
+                .values(key=key, value=value, hits=0, expires_at=expires_at)
                 .on_conflict_do_update(
                     constraint="cache_pkey",
                     set_=dict(value=value, expires_at=expires_at),

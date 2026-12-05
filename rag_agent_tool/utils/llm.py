@@ -16,10 +16,12 @@ def get_llm_client(*, for_embeddings: bool = False) -> OpenAI:
     if for_embeddings:
         base_url = settings.embedding_base_url or settings.llm_base_url
         api_key = settings.embedding_api_key or settings.llm_api_key or "ollama"
+        timeout = settings.embedding_timeout_seconds
     else:
         base_url = settings.llm_base_url
         api_key = settings.llm_api_key or "ollama"
-    kwargs: dict[str, Any] = {"api_key": api_key}
+        timeout = settings.llm_timeout_seconds
+    kwargs: dict[str, Any] = {"api_key": api_key, "timeout": timeout}
     if base_url:
         kwargs["base_url"] = base_url
     return OpenAI(**kwargs)
@@ -40,7 +42,7 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
 
         return with_retry(
             _call,
-            max_retries=settings.max_retries,
+            max_retries=settings.llm_max_retries,
             backoff_seconds=settings.retry_backoff_seconds,
         )
 
@@ -66,7 +68,7 @@ def chat_completion(messages: list[dict[str, str]], *, model: str | None = None)
 
     return with_retry(
         _call,
-        max_retries=settings.max_retries,
+        max_retries=settings.llm_max_retries,
         backoff_seconds=settings.retry_backoff_seconds,
     )
 
