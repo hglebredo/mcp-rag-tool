@@ -62,20 +62,16 @@ class Generator:
             row = session.execute(
                 select(CacheEntry).where(CacheEntry.key == key)
             ).scalar_one_or_none()
-            if row is None:
-                return None
-            from datetime import datetime, timezone
+        if row is None:
+            return None
+        from datetime import datetime, timezone
 
-            if row.expires_at and row.expires_at < datetime.now(timezone.utc):
+        if row.expires_at and row.expires_at < datetime.now(timezone.utc):
+            init_db()
+            with session_scope() as session:
                 session.execute(delete(CacheEntry).where(CacheEntry.key == key))
-                return None
-            value = row.value
-            session.execute(
-                update(CacheEntry).where(CacheEntry.key == key).values(
-                    hits=CacheEntry.hits + 1
-                )
-            )
-        return value
+            return None
+        return row.value
 
     def _cache_set(self, key: str, value: dict[str, Any]) -> None:
         settings = get_settings()
