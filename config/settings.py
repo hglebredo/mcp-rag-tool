@@ -103,9 +103,15 @@ class Settings(BaseSettings):
     request_timeout_seconds: float = Field(
         default=30.0, validation_alias="RAG_REQUEST_TIMEOUT_SECONDS"
     )
-    max_retries: int = Field(default=3, validation_alias="RAG_MAX_RETRIES")
+    llm_max_retries: int = Field(default=3, validation_alias="RAG_LLM_MAX_RETRIES")
     retry_backoff_seconds: float = Field(
         default=0.5, validation_alias="RAG_RETRY_BACKOFF_SECONDS"
+    )
+    llm_timeout_seconds: float = Field(
+        default=120.0, validation_alias="RAG_LLM_TIMEOUT_SECONDS"
+    )
+    embedding_timeout_seconds: float = Field(
+        default=60.0, validation_alias="RAG_EMBEDDING_TIMEOUT_SECONDS"
     )
     log_format: Literal["json", "text"] = Field(
         default="json", validation_alias="RAG_LOG_FORMAT"

@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import logging
 import time
+from contextlib import asynccontextmanager
 from typing import Any, Callable
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
 from config.settings import get_settings
+from db import cache_stats, init_db, session_get, session_stats
 from rag_agent_tool import __version__
 from rag_agent_tool.agent import tools
 from rag_agent_tool.agent.agentic import converse, rag_answer_agentic
@@ -32,7 +34,39 @@ from rag_agent_tool.server import create_server
 setup_logging()
 api_logger = logging.getLogger("rag.api")
 
-app = FastAPI(title="MCP RAG Tool", version=__version__)
+
+def _db_available() -> bool:
+    """Comprueba (timeout corto) si hay PostgreSQL disponible."""
+    import socket
+    from urllib.parse import urlparse
+
+    try:
+        url = get_settings().database_url
+        parts = urlparse(url)
+        host = parts.hostname or "localhost"
+        port = parts.port or 5432
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.settimeout(0.5)
+            sock.connect((host, port))
+        return True
+    except Exception:  # noqa: BLE001 - sin BD no inicializamos
+        return False
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Lifespan del servidor: inicializa la BD al arrancar."""
+    if _db_available():
+        try:
+            init_db()
+        except Exception:  # noqa: BLE001 - sin PostgreSQL la API sigue sirviendo
+            api_logger.warning(
+                "lifespan: BD no disponible; se continúa sin inicialización"
+            )
+    yield
+
+
+app = FastAPI(title="MCP RAG Tool", version=__version__, lifespan=lifespan)
 
 TOOL_FUNCTIONS: dict[str, Callable[..., Any]] = {
     name: getattr(tools, name) for name in tools.TOOL_NAMES
@@ -141,6 +175,12 @@ async def status() -> dict[str, Any]:
     return tools.rag_status()
 
 
+@app.get("/health")
+def health() -> dict[str, Any]:
+    """Estado del sistema vía rag_status()."""
+    return tools.rag_status()
+
+
 @app.get("/sources")
 def sources() -> dict[str, Any]:
     """Formatos soportados y directorio de fuentes (usado para diagnóstico/observabilidad)."""
@@ -149,6 +189,37 @@ def sources() -> dict[str, Any]:
         "sources_dir": get_settings().sources_dir,
         "web_enabled": get_settings().allow_web,
     }
+
+
+class SessionRequest(BaseModel):
+    """Obtiene una sesión persistente o estadísticas globales."""
+    session_id: str | None = None
+
+
+@app.get("/cache/stats")
+def cache_stats_endpoint() -> dict[str, Any]:
+    """Estadísticas de la caché de BD (entries, total_hits, enabled, ttl_seconds)."""
+    stats = cache_stats()
+    stats["enabled"] = get_settings().cache_enabled
+    stats["ttl_seconds"] = get_settings().cache_ttl_seconds
+    return stats
+
+
+@app.get("/sessions")
+def sessions_list(request: SessionRequest = Depends()):
+    """Estadísticas de sesiones persistentes.
+
+    Con ``session_id`` devuelve el historial de esa sesión; sin él,
+    estadísticas globales.
+    """
+    if request.session_id:
+        turns = session_get(request.session_id)
+        return {
+            "session_id": request.session_id,
+            "active": turns is not None,
+            "turns": turns or [],
+        }
+    return session_stats()
 
 
 @app.post("/ingest")

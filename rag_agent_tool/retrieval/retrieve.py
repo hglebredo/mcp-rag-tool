@@ -6,7 +6,7 @@ import hashlib
 from time import perf_counter
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from config.settings import get_settings
@@ -38,6 +38,11 @@ def _cache_get(session, key: str) -> list[dict[str, Any]] | None:
     if row.expires_at and row.expires_at < datetime.now(timezone.utc):
         session.execute(delete(CacheEntry).where(CacheEntry.key == key))
         return None
+    session.execute(
+        update(CacheEntry).where(CacheEntry.key == key).values(
+            hits=CacheEntry.hits + 1
+        )
+    )
     return row.value
 
 
@@ -52,7 +57,7 @@ def _cache_set(session, key: str, value: list[dict[str, Any]]) -> None:
     )
     stmt = (
         insert(CacheEntry)
-        .values(key=key, value=value, expires_at=expires_at)
+        .values(key=key, value=value, hits=0, expires_at=expires_at)
         .on_conflict_do_update(
             constraint="cache_pkey",
             set_=dict(value=value, expires_at=expires_at),

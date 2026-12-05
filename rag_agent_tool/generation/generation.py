@@ -16,7 +16,7 @@ import hashlib
 import re
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from config.settings import get_settings
@@ -62,16 +62,20 @@ class Generator:
             row = session.execute(
                 select(CacheEntry).where(CacheEntry.key == key)
             ).scalar_one_or_none()
-        if row is None:
-            return None
-        from datetime import datetime, timezone
+            if row is None:
+                return None
+            from datetime import datetime, timezone
 
-        if row.expires_at and row.expires_at < datetime.now(timezone.utc):
-            init_db()
-            with session_scope() as session:
+            if row.expires_at and row.expires_at < datetime.now(timezone.utc):
                 session.execute(delete(CacheEntry).where(CacheEntry.key == key))
-            return None
-        return row.value
+                return None
+            value = row.value
+            session.execute(
+                update(CacheEntry).where(CacheEntry.key == key).values(
+                    hits=CacheEntry.hits + 1
+                )
+            )
+        return value
 
     def _cache_set(self, key: str, value: dict[str, Any]) -> None:
         settings = get_settings()
@@ -86,7 +90,7 @@ class Generator:
         with session_scope() as session:
             stmt = (
                 insert(CacheEntry)
-                .values(key=key, value=value, expires_at=expires_at)
+                .values(key=key, value=value, hits=0, expires_at=expires_at)
                 .on_conflict_do_update(
                     constraint="cache_pkey",
                     set_=dict(value=value, expires_at=expires_at),
