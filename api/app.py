@@ -2,25 +2,115 @@
 
 from __future__ import annotations
 
+import logging
+import time
+from contextlib import asynccontextmanager
 from typing import Any, Callable
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
+from config.settings import get_settings
+from db import cache_stats, init_db, session_get, session_stats
 from rag_agent_tool import __version__
 from rag_agent_tool.agent import tools
 from rag_agent_tool.agent.agentic import converse, rag_answer_agentic
 from rag_agent_tool.ingestion.ingest import ingest
+from rag_agent_tool.ingestion.loaders import SUPPORTED_EXTENSIONS
 from rag_agent_tool.ingestion.scrape import scrape
+from rag_agent_tool.observability import (
+    new_request_id,
+    render_metrics,
+    reset_request_id,
+    set_request_id,
+    setup_logging,
+)
+from rag_agent_tool.observability import metrics as obs
 from rag_agent_tool.retrieval.retrieve import retrieve
 from rag_agent_tool.retrieval.rerank import rerank
 from rag_agent_tool.server import create_server
 
-app = FastAPI(title="MCP RAG Tool", version=__version__)
+setup_logging()
+api_logger = logging.getLogger("rag.api")
+
+
+def _db_available() -> bool:
+    """Comprueba (timeout corto) si hay PostgreSQL disponible."""
+    import socket
+    from urllib.parse import urlparse
+
+    try:
+        url = get_settings().database_url
+        parts = urlparse(url)
+        host = parts.hostname or "localhost"
+        port = parts.port or 5432
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.settimeout(0.5)
+            sock.connect((host, port))
+        return True
+    except Exception:  # noqa: BLE001 - sin BD no inicializamos
+        return False
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Lifespan del servidor: inicializa la BD al arrancar."""
+    if _db_available():
+        try:
+            init_db()
+        except Exception:  # noqa: BLE001 - sin PostgreSQL la API sigue sirviendo
+            api_logger.warning(
+                "lifespan: BD no disponible; se continúa sin inicialización"
+            )
+    yield
+
+
+app = FastAPI(title="MCP RAG Tool", version=__version__, lifespan=lifespan)
 
 TOOL_FUNCTIONS: dict[str, Callable[..., Any]] = {
     name: getattr(tools, name) for name in tools.TOOL_NAMES
 }
+
+
+@app.middleware("http")
+async def observability_middleware(request: Request, call_next: Any) -> Any:
+    """Asigna request-id, registra la traza estructurada y mide la latencia."""
+
+    request_id = request.headers.get("x-request-id") or new_request_id()
+    token = set_request_id(request_id)
+    start = time.perf_counter()
+    status = 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        response.headers["X-Request-ID"] = request_id
+        return response
+    finally:
+        duration = time.perf_counter() - start
+        route = request.scope.get("route")
+        # Ruta normalizada para evitar explosión de cardinalidad en 404/sondas.
+        route_path = getattr(route, "path", None) or "<unmatched>"
+        obs.HTTP_REQUESTS.labels(
+            method=request.method, path=route_path, status=str(status)
+        ).inc()
+        obs.HTTP_LATENCY.labels(method=request.method, path=route_path).observe(
+            duration
+        )
+        level = logging.WARNING if status >= 500 else logging.INFO
+        api_logger.log(
+            level,
+            "http_request",
+            extra={
+                "event": "http_request",
+                "method": request.method,
+                "path": request.url.path,
+                "route": route_path,
+                "status": status,
+                "duration_ms": round(duration * 1000, 2),
+            },
+        )
+        reset_request_id(token)
 
 
 class InvokeRequest(BaseModel):
@@ -83,6 +173,53 @@ async def list_tools() -> list[dict[str, Any]]:
 @app.get("/status")
 async def status() -> dict[str, Any]:
     return tools.rag_status()
+
+
+@app.get("/health")
+def health() -> dict[str, Any]:
+    """Estado del sistema vía rag_status()."""
+    return tools.rag_status()
+
+
+@app.get("/sources")
+def sources() -> dict[str, Any]:
+    """Formatos soportados y directorio de fuentes (usado para diagnóstico/observabilidad)."""
+    return {
+        "supported_formats": sorted(SUPPORTED_EXTENSIONS),
+        "sources_dir": get_settings().sources_dir,
+        "web_enabled": get_settings().allow_web,
+    }
+
+
+class SessionRequest(BaseModel):
+    """Obtiene una sesión persistente o estadísticas globales."""
+    session_id: str | None = None
+
+
+@app.get("/cache/stats")
+def cache_stats_endpoint() -> dict[str, Any]:
+    """Estadísticas de la caché de BD (entries, total_hits, enabled, ttl_seconds)."""
+    stats = cache_stats()
+    stats["enabled"] = get_settings().cache_enabled
+    stats["ttl_seconds"] = get_settings().cache_ttl_seconds
+    return stats
+
+
+@app.get("/sessions")
+def sessions_list(request: SessionRequest = Depends()):
+    """Estadísticas de sesiones persistentes.
+
+    Con ``session_id`` devuelve el historial de esa sesión; sin él,
+    estadísticas globales.
+    """
+    if request.session_id:
+        turns = session_get(request.session_id)
+        return {
+            "session_id": request.session_id,
+            "active": turns is not None,
+            "turns": turns or [],
+        }
+    return session_stats()
 
 
 @app.post("/ingest")
@@ -188,3 +325,14 @@ async def invoke(name: str, request: InvokeRequest) -> dict[str, Any]:
         return fn(**request.arguments)
     except TypeError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/metrics")
+def metrics_endpoint() -> PlainTextResponse:
+    """Métricas del sistema en formato Prometheus (text/plain; version=0.0.4)."""
+
+    if not get_settings().metrics_enabled:
+        raise HTTPException(
+            status_code=404, detail="metrics deshabilitadas (RAG_METRICS_ENABLED=false)"
+        )
+    return PlainTextResponse(render_metrics(), media_type="text/plain; version=0.0.4")

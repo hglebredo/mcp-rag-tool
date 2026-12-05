@@ -9,7 +9,7 @@ se controla con `MCP_TRANSPORT`.
 
 ## Estado de esta fase
 
-Implementadas las fases **FEAT001 + US001** y **FEAT002 + US002**:
+Implementadas las fases **FEAT001 + US001**, **FEAT002 + US002**, **FEAT003–FEAT008**, **FEAT009**, **FEAT010 + US010** y **FEAT011 + US011**:
 
 - Servidor MCP vía SDK de Python (`MCPServer`, antiguo `FastMCP`) en `rag_agent_tool/server.py`.
 - Contrato único de tools, con firmas tipadas, docstrings y `@track_tool`.
@@ -18,9 +18,16 @@ Implementadas las fases **FEAT001 + US001** y **FEAT002 + US002**:
 - Preprocesado, deduplicación, chunking con solapamiento (y chunking semántico opcional).
 - Scraping BFS con límites de profundidad/páginas, guardado e indexado.
 - Ingesta idempotente: reemplaza chunks y limpia la caché.
-- API REST con `POST /ingest`, `POST /scrape`, `GET /tools`, `GET /status` y
-  `POST /tools/{name}/invoke`.
-- Tests de contrato, MCP, ingesta y del caso de uso US001/US002.
+- API REST con `POST /ingest`, `POST /scrape`, `GET /tools`, `GET /status`,
+  `GET /health`, `GET /metrics`, `GET /sources`, `GET /cache/stats`,
+  `GET /sessions`, `POST /evaluate`, `POST /retrieve`, `POST /answer`,
+  `POST /answer/resume` y `POST /tools/{name}/invoke`.
+- Reintentos con backoff ante errores transitorios (429/5xx/timeouts) en
+  llamadas al LLM y de embeddings (FEAT010/US010), con configuración
+  `RAG_LLM_MAX_RETRIES`, `RAG_LLM_TIMEOUT_SECONDS` y
+  `RAG_EMBEDDING_TIMEOUT_SECONDS`.
+- Tests de contrato, MCP, ingesta, evaluación, observabilidad, resiliencia
+  y del caso de uso US001/US002/US010/US011.
 
 ## Estructura
 
@@ -41,9 +48,9 @@ rag_agent_tool/
 ├── retrieval/         retrieve, rerank
 ├── generation/        prompt determinista, generator con citas
 ├── agent/             tools.py (contrato), agentic.py
-├── observability/     logs JSON, request-id, métricas opcionales
+├── observability/     logs JSON, request-id, métricas Prometheus (FEAT009)
 ├── utils/             reintentos con backoff, cliente OpenAI-compatible
-├── evaluation/        (reservado para FEAT008)
+├── evaluation/        métricas RAG (LLM-as-judge), store (FEAT008)
 └── security/          (reservado para auth/rate limit)
 api/app.py             FastAPI
 tests/                 pytest (sin credenciales reales)

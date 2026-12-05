@@ -225,10 +225,9 @@ def reingest(
 
 def main(argv: list[str] | None = None) -> int:
     """CLI: `python -m rag_agent_tool.ingestion.ingest [source] [--reingest]`."""
-    from rag_agent_tool.observability.logging import configure_logging
+    from rag_agent_tool.observability.logging import setup_logging
 
-    settings = get_settings()
-    configure_logging(level=settings.log_level, fmt=settings.log_format)
+    setup_logging()
 
     parser = argparse.ArgumentParser(description="Ingesta de fuentes en pgvector")
     parser.add_argument("source", nargs="?", help="Archivo o URL a indexar")

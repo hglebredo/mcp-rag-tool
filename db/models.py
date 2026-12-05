@@ -36,6 +36,7 @@ class CacheEntry(Base):
 
     key: Mapped[str] = mapped_column(String(512), primary_key=True)
     value: Mapped[dict] = mapped_column(JSON)
+    hits: Mapped[int] = mapped_column(default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 

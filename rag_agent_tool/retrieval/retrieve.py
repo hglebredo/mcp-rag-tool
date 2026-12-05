@@ -3,15 +3,20 @@
 from __future__ import annotations
 
 import hashlib
+from time import perf_counter
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from config.settings import get_settings
 from db.models import CacheEntry, Chunk
 from db.session import init_db, session_scope
+from rag_agent_tool.observability import metrics as obs
+from rag_agent_tool.observability.logging import get_logger
 from rag_agent_tool.utils.llm import chat_completion, embed_texts
+
+logger = get_logger(__name__)
 
 
 def _cache_key(query: str, top_k: int, source: str | None) -> str:
@@ -33,6 +38,11 @@ def _cache_get(session, key: str) -> list[dict[str, Any]] | None:
     if row.expires_at and row.expires_at < datetime.now(timezone.utc):
         session.execute(delete(CacheEntry).where(CacheEntry.key == key))
         return None
+    session.execute(
+        update(CacheEntry).where(CacheEntry.key == key).values(
+            hits=CacheEntry.hits + 1
+        )
+    )
     return row.value
 
 
@@ -47,7 +57,7 @@ def _cache_set(session, key: str, value: list[dict[str, Any]]) -> None:
     )
     stmt = (
         insert(CacheEntry)
-        .values(key=key, value=value, expires_at=expires_at)
+        .values(key=key, value=value, hits=0, expires_at=expires_at)
         .on_conflict_do_update(
             constraint="cache_pkey",
             set_=dict(value=value, expires_at=expires_at),
@@ -71,46 +81,62 @@ def retrieve(
     distance = Chunk.embedding.cosine_distance(query_embedding).label("distance")
 
     cache_key = _cache_key(query, k, source)
-    if use_cache:
+    cache_status = "bypass" if not use_cache else "miss"
+    start = perf_counter()
+    try:
+        if use_cache:
+            init_db()
+            with session_scope() as session:
+                cached = _cache_get(session, cache_key)
+            if cached is not None:
+                cache_status = "hit"
+                return cached
+
         init_db()
         with session_scope() as session:
-            cached = _cache_get(session, cache_key)
-        if cached is not None:
-            return cached
+            stmt = (
+                select(Chunk, distance)
+                .where(Chunk.collection == coll)
+                .order_by(distance.asc())
+                .limit(k)
+            )
+            if source:
+                stmt = stmt.where(Chunk.source == source)
+            rows = session.execute(stmt).all()
 
-    init_db()
-    with session_scope() as session:
-        stmt = (
-            select(Chunk, distance)
-            .where(Chunk.collection == coll)
-            .order_by(distance.asc())
-            .limit(k)
+        results: list[dict[str, Any]] = []
+        for chunk, dist in rows:
+            score = 1.0 - float(dist)
+            if score < settings.min_score:
+                continue
+            results.append(
+                {
+                    "id": chunk.id,
+                    "source": chunk.source,
+                    "content": chunk.content,
+                    "score": round(score, 6),
+                    "metadata": chunk.metadata_ or {},
+                }
+            )
+
+        if use_cache:
+            init_db()
+            with session_scope() as session:
+                _cache_set(session, cache_key, results)
+
+        return results
+    finally:
+        duration = perf_counter() - start
+        obs.RETRIEVALS.labels(cache=cache_status).inc()
+        obs.RETRIEVAL_LATENCY.observe(duration)
+        logger.debug(
+            "retrieve",
+            extra={
+                "event": "retrieve",
+                "cache": cache_status,
+                "duration_ms": round(duration * 1000, 2),
+            },
         )
-        if source:
-            stmt = stmt.where(Chunk.source == source)
-        rows = session.execute(stmt).all()
-
-    results: list[dict[str, Any]] = []
-    for chunk, dist in rows:
-        score = 1.0 - float(dist)
-        if score < settings.min_score:
-            continue
-        results.append(
-            {
-                "id": chunk.id,
-                "source": chunk.source,
-                "content": chunk.content,
-                "score": round(score, 6),
-                "metadata": chunk.metadata_ or {},
-            }
-        )
-
-    if use_cache:
-        init_db()
-        with session_scope() as session:
-            _cache_set(session, cache_key, results)
-
-    return results
 
 
 def semantic_search(
