@@ -8,8 +8,11 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 
-from rag_agent_tool.retrieval.rerank import rerank
+import pytest
+
+from rag_agent_tool.retrieval import retrieve as retrieval_mod
 from rag_agent_tool.retrieval.retrieve import retrieve, semantic_search
+from rag_agent_tool.retrieval.rerank import rerank
 
 
 class FakeChunk:
@@ -98,9 +101,7 @@ class FakeSession:
             limit = _extract_limit(statement)
             if limit is not None:
                 rows = rows[:limit]
-            return FakeResult(
-                [(c, self.distance_by_chunk.get(c.id, 0.2)) for c in rows]
-            )
+            return FakeResult([(c, self.distance_by_chunk.get(c.id, 0.2)) for c in rows])
         return FakeResult([])
 
     def add(self, obj):
@@ -114,7 +115,9 @@ def _patch(monkeypatch, session, embeddings=None):
     def fake_scope(*args, **kwargs):
         yield session
 
-    monkeypatch.setattr("rag_agent_tool.retrieval.retrieve.session_scope", fake_scope)
+    monkeypatch.setattr(
+        "rag_agent_tool.retrieval.retrieve.session_scope", fake_scope
+    )
     monkeypatch.setattr(
         "rag_agent_tool.retrieval.retrieve.init_db", lambda *a, **k: None
     )
@@ -176,8 +179,12 @@ def test_retrieve_uses_cache_hit(monkeypatch, settings_env):
     def fake_cache_set(session, key, value):
         pass
 
-    monkeypatch.setattr("rag_agent_tool.retrieval.retrieve._cache_get", fake_cache_get)
-    monkeypatch.setattr("rag_agent_tool.retrieval.retrieve._cache_set", fake_cache_set)
+    monkeypatch.setattr(
+        "rag_agent_tool.retrieval.retrieve._cache_get", fake_cache_get
+    )
+    monkeypatch.setattr(
+        "rag_agent_tool.retrieval.retrieve._cache_set", fake_cache_set
+    )
 
     session = FakeSession([])
     _patch(monkeypatch, session)
@@ -199,8 +206,12 @@ def test_retrieve_stores_in_cache(monkeypatch, settings_env):
         stored["key"] = key
         stored["value"] = value
 
-    monkeypatch.setattr("rag_agent_tool.retrieval.retrieve._cache_get", fake_cache_get)
-    monkeypatch.setattr("rag_agent_tool.retrieval.retrieve._cache_set", fake_cache_set)
+    monkeypatch.setattr(
+        "rag_agent_tool.retrieval.retrieve._cache_get", fake_cache_get
+    )
+    monkeypatch.setattr(
+        "rag_agent_tool.retrieval.retrieve._cache_set", fake_cache_set
+    )
 
     session = FakeSession([FakeChunk(1, "a.txt", "contenido A")])
     _patch(monkeypatch, session)
@@ -226,7 +237,9 @@ def test_semantic_search_reformulates_when_no_results(monkeypatch):
     def fake_chat(messages):
         return reformulated[0]
 
-    monkeypatch.setattr("rag_agent_tool.retrieval.retrieve.chat_completion", fake_chat)
+    monkeypatch.setattr(
+        "rag_agent_tool.retrieval.retrieve.chat_completion", fake_chat
+    )
     # Segundo embed para la consulta reformulada
     calls = {"n": 0}
 
@@ -234,7 +247,9 @@ def test_semantic_search_reformulates_when_no_results(monkeypatch):
         calls["n"] += 1
         return [[0.1, 0.0]] * len(texts)
 
-    monkeypatch.setattr("rag_agent_tool.retrieval.retrieve.embed_texts", fake_embed)
+    monkeypatch.setattr(
+        "rag_agent_tool.retrieval.retrieve.embed_texts", fake_embed
+    )
     out = semantic_search("consulta")
     assert out["reformulated"] == "consulta reescrita"
     assert calls["n"] == 2  # consulta original + reformulada
@@ -262,19 +277,16 @@ def test_rerank_enabled_filters_and_reorders(monkeypatch, settings_env):
     )
     _patch(monkeypatch, session)
 
-    calls = {"n": 0}
+    scores = {"manzana": 0.9, "banana": 0.2}
 
-    def fake_chat_json(prompt, **kwargs):
-        calls["n"] += 1
-        # El prompt de batch contiene la consulta y los fragmentos numerados.
-        assert "Consulta: consulta" in prompt
-        assert "1. texto sobre manzana" in prompt
-        assert "2. texto sobre banana" in prompt
-        return {"scores": [0.9, 0.2]}
+    def fake_chat(messages):
+        content = messages[-1]["content"]
+        for label, score in scores.items():
+            if label in content:
+                return str(score)
+        return "0.0"
 
-    monkeypatch.setattr("rag_agent_tool.retrieval.rerank.chat_json", fake_chat_json)
+    monkeypatch.setattr("rag_agent_tool.retrieval.rerank.chat_completion", fake_chat)
     result = rerank("consulta")
-    # Un único llamado al LLM (batch) en lugar de una por fragmento.
-    assert calls["n"] == 1
     assert [c["id"] for c in result] == [1]
     assert result[0]["score"] == 0.9

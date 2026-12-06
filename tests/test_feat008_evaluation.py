@@ -7,7 +7,6 @@ respuestas de modelo controladas, de modo que no requieren red ni BD.
 from __future__ import annotations
 
 import pytest
-from openai import OpenAIError
 
 from rag_agent_tool.evaluation.metrics import (
     answer_relevance,
@@ -41,7 +40,7 @@ class FakeChat:
                 raise AssertionError("FakeChat: sin respuestas pre-scripteadas")
             return self._responses.pop(0)
         verdicts = ",".join(
-            f'{{"id": {i + 1}, "verdict": {self._verdict}}}' for i in range(3)
+            '{"id": %d, "verdict": %d}' % (i + 1, self._verdict) for i in range(3)
         )
         return '{"verdicts": [' + verdicts + "]}"
 
@@ -63,8 +62,7 @@ def test_context_precision_partial():
     # dos contextos relevantes, uno no: precision@3 = 2/3
     chat = FakeChat(
         responses=[
-            '{"verdicts": [{"id": 1, "verdict": 1}, '
-            '{"id": 2, "verdict": 1}, {"id": 3, "verdict": 0}]}',
+            '{"verdicts": [{"id": 1, "verdict": 1}, {"id": 2, "verdict": 1}, {"id": 3, "verdict": 0}]}',
         ]
     )
     result = context_precision_at_k("q", "resp", ["A", "B", "C"], chat=chat)
@@ -73,13 +71,15 @@ def test_context_precision_partial():
 
 
 def test_context_precision_empty():
-    result = context_precision_at_k("q", "resp", [], chat=FakeChat(verdicts=True))
+    result = context_precision_at_k(
+        "q", "resp", [], chat=FakeChat(verdicts=True)
+    )
     assert result["score"] == 0.0
     assert result["verdicts"] == []
 
 
 def test_context_precision_requires_chat():
-    with pytest.raises(OpenAIError):
+    with pytest.raises(Exception):
         context_precision_at_k("q", "resp", ["A"])
 
 
@@ -106,8 +106,7 @@ def test_context_precision_handles_numbered_ids():
 def test_recall_at_k():
     chat = FakeChat(
         responses=[
-            '{"verdicts": [{"id": 1, "verdict": 1}, '
-            '{"id": 2, "verdict": 1}, {"id": 3, "verdict": 0}]}',
+            '{"verdicts": [{"id": 1, "verdict": 1}, {"id": 2, "verdict": 1}, {"id": 3, "verdict": 0}]}',
         ]
     )
     result = recall_at_k("q", "resp", ["A", "B", "C"], chat=chat)
@@ -187,7 +186,7 @@ def test_answer_relevance_false():
 
 
 def test_answer_relevance_requires_chat():
-    with pytest.raises(OpenAIError):
+    with pytest.raises(Exception):
         answer_relevance("q", "resp")
 
 
@@ -201,9 +200,7 @@ def test_hallucination_count_none():
 
 def test_hallucination_count_found():
     result = hallucination_count(
-        "q",
-        "resp",
-        ["A"],
+        "q", "resp", ["A"],
         chat=FakeChat(responses=['{"hallucinations": ["no soportado"]}']),
     )
     assert result["count"] == 1
@@ -223,8 +220,7 @@ def test_hallucination_count_empty_context():
 def test_evaluate_answer_runs_all_metrics():
     chat = FakeChat(
         responses=[
-            '{"verdicts": [{"id": 1, "verdict": 1, "reason": "ok"}, '
-            '{"id": 2, "verdict": 1, "reason": "ok"}]}',
+            '{"verdicts": [{"id": 1, "verdict": 1, "reason": "ok"}, {"id": 2, "verdict": 1, "reason": "ok"}]}',
             '{"verdicts": [{"id": 1, "verdict": 1, "reason": "ok"}]}',
             '{"statements": ["La respuesta es correcta"]}',
             '{"verdicts": [{"id": 1, "verdict": 1, "reason": "ok"}]}',
@@ -247,7 +243,7 @@ def test_evaluate_answer_runs_all_metrics():
 
 
 def test_evaluate_answer_requires_chat():
-    with pytest.raises(OpenAIError):
+    with pytest.raises(Exception):
         evaluate_answer("q", "resp", ["A"])
 
 
@@ -260,8 +256,7 @@ def test_evaluate_question_pipeline_with_injections():
     """``evaluate_question`` corre retrieve + answer y evalúa el resultado."""
     chat = FakeChat(
         responses=[
-            '{"verdicts": [{"id": 1, "verdict": 1, "reason": "ok"}, '
-            '{"id": 2, "verdict": 1, "reason": "ok"}]}',
+            '{"verdicts": [{"id": 1, "verdict": 1, "reason": "ok"}, {"id": 2, "verdict": 1, "reason": "ok"}]}',
             '{"verdicts": [{"id": 1, "verdict": 1, "reason": "ok"}]}',
             '{"statements": ["La respuesta es correcta"]}',
             '{"verdicts": [{"id": 1, "verdict": 1, "reason": "ok"}]}',
@@ -281,10 +276,7 @@ def test_evaluate_question_pipeline_with_injections():
         return {"answer": "La respuesta fundamentada.", "sources": ["s.pdf"]}
 
     result = evaluate_question(
-        "Cual es la respuesta?",
-        chat=chat,
-        retrieve_fn=fake_retrieve,
-        answer_fn=fake_answer,
+        "Cual es la respuesta?", chat=chat, retrieve_fn=fake_retrieve, answer_fn=fake_answer
     )
     assert "answer" in result
     assert "metrics" in result

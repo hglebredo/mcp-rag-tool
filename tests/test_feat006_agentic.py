@@ -7,10 +7,10 @@ resume_agentic. Todo inyectable: sin red ni BD.
 from __future__ import annotations
 
 from rag_agent_tool.agent.agentic import (
-    _grade,
-    _rewrite_query,
     rag_answer_agentic,
     resume_agentic,
+    _grade,
+    _rewrite_query,
 )
 
 
@@ -88,8 +88,7 @@ def test_rag_answer_agentic_stops_on_sufficient_answer():
 
 
 def test_rag_answer_agentic_rewrites_and_stops_at_limit():
-    """Bucle: insuficiente → reescribe → retrieve → insuficiente → límite →
-    degradado."""
+    """Bucle: insuficiente → reescribe → retrieve → insuficiente → límite → degradado."""
     calls = {"retrieve": 0, "answer": 0, "rewrite": 0}
 
     def fake_retrieve(query, *, top_k=None, source=None):
@@ -178,20 +177,14 @@ def test_api_answer_endpoint(monkeypatch):
         session_id=None,
     ):
         calls.update(
-            question=question,
-            top_k=top_k,
-            source=source,
-            history=history,
-            session_id=session_id,
+            question=question, top_k=top_k, source=source, history=history, session_id=session_id
         )
         return {"question": question, "answer": "ok"}
 
     monkeypatch.setattr("api.app.converse", fake_converse)
 
     with TestClient(app) as client:
-        response = client.post(
-            "/answer", json={"question": "q", "top_k": 3, "source": "s"}
-        )
+        response = client.post("/answer", json={"question": "q", "top_k": 3, "source": "s"})
     assert response.status_code == 200
     assert calls["question"] == "q"
     assert calls["top_k"] == 3
@@ -214,11 +207,7 @@ def test_api_answer_endpoint_with_agentic(monkeypatch):
         session_id=None,
     ):
         calls.update(
-            question=question,
-            top_k=top_k,
-            source=source,
-            history=history,
-            session_id=session_id,
+            question=question, top_k=top_k, source=source, history=history, session_id=session_id
         )
         return {"question": question, "answer": "ok (agenteico)"}
 

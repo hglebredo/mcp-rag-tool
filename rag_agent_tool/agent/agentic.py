@@ -17,13 +17,11 @@ respuesta solo se genera tras ``resume_agentic(state, decision)``.
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import Any
+from typing import Any, Callable, Optional
 
 from config.settings import get_settings
 from rag_agent_tool.agent.hitl import HitlAction, HumanDecision, PendingApproval
-from rag_agent_tool.generation.generator import Generator
-from rag_agent_tool.observability import metrics as obs
+from rag_agent_tool.generation.generator import answer as _default_answer
 from rag_agent_tool.observability.logging import get_logger
 from rag_agent_tool.retrieval.retrieve import retrieve as _default_retrieve
 from rag_agent_tool.utils.llm import chat_completion as _default_chat
@@ -36,11 +34,10 @@ _INSUFFICIENT_MARKER = "No encontré información suficiente"
 
 # ── Juez y reescritura ─────────────────────────────────────────────────
 
-
 def _grade(
     answer_text: str,
     *,
-    grade_fn: Callable[[str], bool] | None = None,
+    grade_fn: Optional[Callable[[str], bool]] = None,
 ) -> bool:
     """Devuelve True si la respuesta es insuficiente (debe seguir el bucle)."""
     if grade_fn is not None:
@@ -52,7 +49,7 @@ def _rewrite_query(
     question: str,
     previous_answer: str,
     *,
-    rewrite_fn: Callable[[str, str], str] | None = None,
+    rewrite_fn: Optional[Callable[[str, str], str]] = None,
     chat_fn: Callable[[list[dict[str, str]]], str] = _default_chat,
 ) -> str:
     if rewrite_fn is not None:
@@ -78,113 +75,21 @@ def _rewrite_query(
     return rewritten or question
 
 
-# ── Estado interno del bucle agéntico ──────────────────────────────────
-
-
-class AgenticStep:
-    """Un paso del bucle agéntico (retrieve o rewrite)."""
-
-    def __init__(self, step: str, attempt: int, query: str, chunks: int) -> None:
-        self.step = step
-        self.attempt = attempt
-        self.query = query
-        self.chunks = chunks
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "step": self.step,
-            "attempt": self.attempt,
-            "query": self.query,
-            "chunks": self.chunks,
-        }
-
-
-class AgenticState:
-    """Estado acumulado de una ejecución agéntica."""
-
-    def __init__(
-        self,
-        question: str,
-        session_id: str | None,
-        history: list[dict[str, str]],
-        steps_limit: int,
-        hitl_on: bool,
-        top_k: int | None,
-        source: str | None,
-    ) -> None:
-        self.question = question
-        self.session_id = session_id
-        self.history = list(history)
-        self.steps_limit = steps_limit
-        self.hitl_on = hitl_on
-        self.top_k = top_k
-        self.source = source
-
-        self.current_question = question
-        self.last_result: dict[str, Any] | None = None
-        self.steps: list[AgenticStep] = []
-        self.proposed_chunks: list[dict[str, Any]] = []
-        self.completed = False
-        self.degraded = False
-        self.final_query = question
-
-    def add_retrieve_step(self, attempt: int, query: str, chunks: int) -> None:
-        self.steps.append(AgenticStep("retrieve", attempt, query, chunks))
-
-    def retrieval_count(self) -> int:
-        return sum(1 for s in self.steps if s.step == "retrieve")
-
-    def to_pending_dict(self, pending: PendingApproval) -> dict[str, Any]:
-        return {
-            "agentic": True,
-            "pending_approval": True,
-            "approved": None,
-            "answer": None,
-            "question": self.question,
-            "query": self.current_question,
-            "retrieval_steps": self.retrieval_count(),
-            "steps": [s.to_dict() for s in self.steps],
-            "proposed_chunks": self.proposed_chunks,
-            "pending": pending.to_dict(),
-            "session_id": self.session_id,
-            "session": self.history,
-        }
-
-    def to_final_dict(self, last_result: dict[str, Any]) -> dict[str, Any]:
-        final = {
-            "session_id": self.session_id,
-            "history": [
-                *self.history,
-                {"role": "user", "content": self.question},
-                {"role": "assistant", "content": self.last_result.get("answer", "")},
-            ],
-            "agentic": {
-                "enabled": True,
-                "steps": self.steps[-1].attempt if self.steps else 0,
-                "final_query": self.final_query,
-                "degraded": self.degraded,
-            },
-        }
-        last_result.update(final)
-        return last_result
-
-
 # ── API pública ────────────────────────────────────────────────────────
-
 
 def rag_answer_agentic(
     question: str,
     *,
-    top_k: int | None = None,
-    source: str | None = None,
-    max_steps: int | None = None,
-    retrieve_fn: Callable[..., list[dict[str, Any]]] | None = None,
-    answer_fn: Callable[..., dict[str, Any]] | None = None,
-    grade_fn: Callable[[str], bool] | None = None,
-    rewrite_fn: Callable[[str, str], str] | None = None,
+    top_k: Optional[int] = None,
+    source: Optional[str] = None,
+    max_steps: Optional[int] = None,
+    retrieve_fn: Optional[Callable[..., list[dict[str, Any]]]] = None,
+    answer_fn: Optional[Callable[..., dict[str, Any]]] = None,
+    grade_fn: Optional[Callable[[str], bool]] = None,
+    rewrite_fn: Optional[Callable[[str, str], str]] = None,
     chat_fn: Callable[[list[dict[str, str]]], str] = _default_chat,
-    session_id: str | None = None,
-    history: list[dict[str, str]] | None = None,
+    session_id: Optional[str] = None,
+    history: Optional[list[dict[str, str]]] = None,
     hitl: bool | None = None,
 ) -> dict[str, Any]:
     """Bucle agéntico retrieve → grade → (rewrite → retrieve)* → answer.
@@ -208,78 +113,102 @@ def rag_answer_agentic(
     """
     settings = get_settings()
     history = history or []
-    steps_limit = max(
-        1, max_steps if max_steps is not None else settings.agentic_max_steps
-    )
+    steps_limit = max(1, max_steps if max_steps is not None else settings.agentic_max_steps)
     hitl_on = settings.agentic_hitl if hitl is None else hitl
 
     retrieve = retrieve_fn or _default_retrieve
-    answer = answer_fn or Generator().answer
+    answer = answer_fn or _default_answer
 
-    state = AgenticState(
-        question=question,
-        session_id=session_id,
-        history=history,
-        steps_limit=steps_limit,
-        hitl_on=hitl_on,
-        top_k=top_k,
-        source=source,
-    )
+    current_question = question
+    last_result: Optional[dict[str, Any]] = None
+    steps: list[dict[str, Any]] = []
+    proposed_chunks: list[dict[str, Any]] = []
 
-    for attempt in range(1, steps_limit + 1):
-        chunks = retrieve(state.current_question, top_k=top_k, source=source)
-        state.add_retrieve_step(attempt, state.current_question, len(chunks))
+    for step in range(1, steps_limit + 1):
+        chunks = retrieve(current_question, top_k=top_k, source=source)
+        steps.append(
+            {
+                "step": "retrieve",
+                "attempt": step,
+                "query": current_question,
+                "chunks": len(chunks),
+            }
+        )
         for chunk in chunks:
-            if chunk not in state.proposed_chunks:
-                state.proposed_chunks.append(chunk)
-
+            if chunk not in proposed_chunks:
+                proposed_chunks.append(chunk)
         if hitl_on:
             # HITL: pausa antes de generar la respuesta; no se llama a answer().
-            obs.record_degraded("agentic", "hitl_pending")
-            pending = PendingApproval(
-                action=HitlAction.ANSWER,
-                question=state.question,
-                query=state.current_question,
-                source=state.source,
-                top_k=state.top_k,
-                chunks=state.proposed_chunks,
-                steps=[s.to_dict() for s in state.steps],
-                history=state.history,
-            )
-            return state.to_pending_dict(pending)
-
-        state.last_result = answer(
-            state.current_question, top_k=top_k, source=source, chunks=chunks
+            break
+        last_result = answer(
+            current_question, top_k=top_k, source=source, chunks=chunks
         )
-        answer_text = state.last_result.get("answer", "")
+        answer_text = last_result.get("answer", "")
         insufficient = _grade(answer_text, grade_fn=grade_fn)
 
-        if not insufficient or attempt == steps_limit:
-            state.completed = True
-            state.degraded = insufficient and attempt == steps_limit
-            state.final_query = state.current_question
-            if state.degraded:
-                obs.record_degraded("agentic", "steps_limit_reached")
-            return state.to_final_dict(state.last_result)
+        if not insufficient or step == steps_limit:
+            final = {
+                "session_id": session_id,
+                "history": [
+                    *history,
+                    {"role": "user", "content": question},
+                    {"role": "assistant", "content": answer_text},
+                ],
+                "agentic": {
+                    "enabled": True,
+                    "steps": step,
+                    "final_query": current_question,
+                    "degraded": insufficient and step == steps_limit,
+                },
+            }
+            last_result.update(final)
+            return last_result
 
-        state.current_question = _rewrite_query(
-            state.question, answer_text, rewrite_fn=rewrite_fn, chat_fn=chat_fn
+        current_question = _rewrite_query(
+            question, answer_text, rewrite_fn=rewrite_fn, chat_fn=chat_fn
         )
         logger.info(
             "agentic.rewrite",
-            extra={"step": attempt, "query": state.current_question},
+            extra={"step": step, "query": current_question},
         )
 
+    if hitl_on:
+        # HITL: pausa antes de generar la respuesta final.
+        pending = PendingApproval(
+            action=HitlAction.ANSWER,
+            question=question,
+            query=current_question,
+            source=source,
+            top_k=top_k,
+            chunks=proposed_chunks,
+            steps=steps,
+            history=history,
+        )
+        return {
+            "agentic": True,
+            "pending_approval": True,
+            "approved": None,
+            "answer": None,
+            "question": question,
+            "query": current_question,
+            "retrieval_steps": sum(1 for s in steps if s.get("step") == "retrieve"),
+            "steps": steps,
+            "proposed_chunks": proposed_chunks,
+            "pending": pending.to_dict(),
+            "session_id": session_id,
+            "session": history,
+        }
+
     # Salvaguarda: nunca se sale del bucle sin devolver.
-    assert state.last_result is not None
-    return state.to_final_dict(state.last_result)
+    assert last_result is not None
+    return last_result
 
 
 def resume_agentic(
     pending: PendingApproval | dict[str, Any] | str,
     decision: HumanDecision | dict[str, Any] | None = None,
     *,
-    answer_fn: Callable[..., dict[str, Any]] | None = None,
+    answer_fn: Optional[Callable[..., dict[str, Any]]] = None,
 ) -> dict[str, Any]:
     """Reanuda una acción pausada (HITL) con la decisión humana.
 
@@ -319,14 +248,11 @@ def resume_agentic(
     }
 
     if not decision.approved:
-        obs.record_degraded("agentic", "hitl_rejected")
         return {**base, "answer": None, "rejected": True}
 
     if decision.edited_answer is not None:
         chunks = (
-            decision.edited_chunks
-            if decision.edited_chunks is not None
-            else pending.chunks
+            decision.edited_chunks if decision.edited_chunks is not None else pending.chunks
         )
         return {
             **base,
@@ -337,10 +263,8 @@ def resume_agentic(
             "edited_answer": True,
         }
 
-    chunks = (
-        decision.edited_chunks if decision.edited_chunks is not None else pending.chunks
-    )
-    answer = answer_fn or Generator().answer
+    chunks = decision.edited_chunks if decision.edited_chunks is not None else pending.chunks
+    answer = answer_fn or _default_answer
     updated_history = list(pending.history or [])
     if question:
         updated_history.append({"role": "user", "content": question})
@@ -355,10 +279,10 @@ def resume_agentic(
 def converse(
     question: str,
     *,
-    top_k: int | None = None,
-    source: str | None = None,
-    history: list[dict[str, str]] | None = None,
-    session_id: str | None = None,
+    top_k: Optional[int] = None,
+    source: Optional[str] = None,
+    history: Optional[list[dict[str, str]]] = None,
+    session_id: Optional[str] = None,
 ) -> dict[str, Any]:
     """Compatibilidad con el contrato existente de ``rag_converse``.
 
@@ -368,7 +292,7 @@ def converse(
     settings = get_settings()
     history = history or []
     if not settings.agentic_enabled:
-        result = Generator().answer(question, top_k=top_k, source=source)
+        result = _default_answer(question, top_k=top_k, source=source)
         result.update(
             {
                 "session_id": session_id,
