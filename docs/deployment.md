@@ -48,7 +48,15 @@ Todas las variables se configuran en `.env` (ver
 
 ## Migraciones
 
-El script `python -m scripts.migrate` aplica (idempotente, sin tocar datos
-existentes) las tablas base (`chunks`, `cache`, `sessions`), la tabla de
-evaluación `rag_eval_runs` y el índice sobre `CacheEntry.expires_at`.
-El servicio `rag-generation` ejecuta el script al levantar el stack.
+Al levantar el stack, el lifespan de la API (`api/app.py`) ejecuta
+`db.init_db()`, que crea la extensión `pgvector` y las tablas base
+(`chunks`, `cache`, `sessions`) si no existen.
+
+El script `python -m scripts.migrate` es idempotente y no toca datos
+existentes; aplica además la tabla de evaluación `rag_eval_runs` y el
+índice sobre `CacheEntry.expires_at` (TTL). Ejecutarlo explícitamente
+cuando se necesite la tabla de evaluación o el índice de TTL:
+
+```bash
+python -m scripts.migrate
+```

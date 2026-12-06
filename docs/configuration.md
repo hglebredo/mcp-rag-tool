@@ -54,6 +54,13 @@ prefijo es `RAG_*`, salvo el transporte MCP (`MCP_TRANSPORT`).
 
 Copia `.env.example` a `.env` y ajusta los valores del despliegue.
 
+## Notas de comportamiento
+
+- **Logs**: con `RAG_LOG_FORMAT=json` (por defecto) los eventos se emiten como una línea JSON por evento a **stderr**, para no contaminar el canal stdio del servidor MCP. Con `RAG_LOG_FORMAT=text` se usa formato legible para desarrollo.
+- **Circuit breaker**: `LLMClient` implementa un circuit breaker con estados closed / open / half-open. Tras 5 fallos consecutivos se abre durante 30 segundos y rechaza llamadas al LLM con `OpenAIError` ("Circuit breaker abierto"). Las transiciones de estado se registran en la métrica `rag_circuit_breaker_state_total`.
+- **Métricas deshabilitadas**: con `RAG_METRICS_ENABLED=false`, `GET /metrics` devuelve `404`.
+- **Endpoints de error**: `OpenAIError` (proveedor LLM) se mapea a `502`; excepciones no controladas se mapean a `500` con logging completo; `FileNotFoundError` → `404`; `PermissionError` → `403`; `ValueError`/`TypeError`/`IsADirectoryError` → `422`.
+
 ## Resolución de fuentes
 
 Una fuente de `POST /ingest`, `rag_reingest` o del CLI puede ser:

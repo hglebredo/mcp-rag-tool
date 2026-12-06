@@ -80,6 +80,9 @@ Además, cada ingesta individual (vía `ingest_text`) registra `status`
 (`ok` si hay chunks, `empty` si no) y el log `ingest.completed` incluye
 `source`, `collection`, `format`, `chunks` y `status`.
 
+Cada operación de ingesta se instrumenta con las métricas `rag_ingests_total`
+(`status: ok|empty|error`) y `rag_ingest_duration_seconds`.
+
 ## API REST
 
 ```bash
