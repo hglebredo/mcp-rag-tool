@@ -81,7 +81,7 @@ DEFAULT_BUCKETS: tuple[float, ...] = (
     10.0,
 )
 
-_REGISTRY: list["Metric"] = []
+_REGISTRY: list[Metric] = []
 
 
 def _escape_label_value(value: str) -> str:
@@ -133,7 +133,7 @@ class Counter(Metric):
         super().__init__(name, doc, labelnames)
         self._values: dict[tuple[tuple[str, str], ...], float] = {}
 
-    def labels(self, **labels: object) -> "_Series":
+    def labels(self, **labels: object) -> _Series:
         """Devuelve la serie etiquetada; se comporta como el contador."""
 
         key = self._key(labels)
@@ -172,7 +172,7 @@ class Histogram(Metric):
         # key -> [conteos por bucket, suma, total]
         self._series: dict[tuple[tuple[str, str], ...], list] = {}
 
-    def labels(self, **labels: object) -> "_Series":
+    def labels(self, **labels: object) -> _Series:
         """Devuelve la serie etiquetada; se comporta como el histograma."""
 
         key = self._key(labels)
@@ -198,7 +198,9 @@ class Histogram(Metric):
 
     def render(self) -> Iterator[str]:
         with self._lock:
-            items = sorted((key, [list(c), t, n]) for key, (c, t, n) in self._series.items())
+            items = sorted(
+                (key, [list(c), t, n]) for key, (c, t, n) in self._series.items()
+            )
         for key, (counts, total, count) in items:
             labels = dict(key)
             cumulative = 0
@@ -211,7 +213,8 @@ class Histogram(Metric):
                 )
             cumulative += counts[len(self.buckets)]
             inf = {**labels, "le": "+Inf"}
-            yield f"{self.name}_bucket{_format_labels(tuple(sorted(inf.items())))} {cumulative}"
+            inf_labels = _format_labels(tuple(sorted(inf.items())))
+            yield f"{self.name}_bucket{inf_labels} {cumulative}"
             yield f"{self.name}_sum{_format_labels(key)} {_fmt_num(total)}"
             yield f"{self.name}_count{_format_labels(key)} {count}"
 
@@ -396,7 +399,8 @@ _KIND_LABELS = {
 
 
 def track_op(component: str, op: str, *, log: bool = False) -> Callable:
-    """Decorador para instrumentar una operación granular (métricas de error + duración).
+    """Decorador para instrumentar una operación granular
+    (métricas de error + duración).
 
     Uso::
 
@@ -419,7 +423,10 @@ def track_op(component: str, op: str, *, log: bool = False) -> Callable:
                 )
                 if log:
                     logger.error(
-                        "%s: %s: %s", op, kind, _KIND_LABELS.get(kind, "other"),
+                        "%s: %s: %s",
+                        op,
+                        kind,
+                        _KIND_LABELS.get(kind, "other"),
                         exc_info=exc.__traceback__,
                     )
                 raise

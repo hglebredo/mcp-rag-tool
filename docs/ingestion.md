@@ -15,8 +15,10 @@ fuente
 ```
 
 La reindexación es idempotente: antes de insertar se borran los chunks previos de
-`(collection, source)`. Cada ingesta vacía la tabla `cache` para no servir
-respuestas construidas con fragmentos obsoletos.
+`(collection, source)`. La invalidación de la caché no es destructiva: solo se
+eliminan las entradas de la tabla `cache` cuya TTL (`CacheEntry.expires_at`)
+ya venció (índice sobre `expires_at`), de modo que las entradas dentro del
+TTL se conservan y no se penaliza el rendimiento durante ingesta masiva.
 
 ## Formatos
 
@@ -59,6 +61,24 @@ python -m rag_agent_tool.ingestion.ingest --reingest
 La salida es JSON con `source`, `collection`, `format`, `chunks` y `status`
 (`ok`, `empty` o `partial`). En modo directorio los errores de una fuente se
 acumulan en `errors` sin abortar el resto del lote.
+
+### Resultado de ingesta en directorio (flujo de fallos)
+
+`ingest_directory` (y `reingest`) no aborta el lote: cada archivo se procesa
+individualmente y los fallos se registran. El resultado contiene:
+
+- `status`: `empty` si no hay archivos; `partial` si hay al menos un error;
+  `ok` en el resto.
+- `sources`: número de fuentes indexadas correctamente (entradas en `details`).
+- `chunks`: total de chunks de las fuentes indexadas (`sum` de `details`).
+- `errors`: lista de `{"source": <ruta>, "error": "Type: mensaje"}` por cada
+  fuente que falló; son visibles en el JSON sin inspeccionar detalles.
+- `details`: detalle por cada fuente indexada (mismo formato que una ingesta
+  individual de una sola fuente).
+
+Además, cada ingesta individual (vía `ingest_text`) registra `status`
+(`ok` si hay chunks, `empty` si no) y el log `ingest.completed` incluye
+`source`, `collection`, `format`, `chunks` y `status`.
 
 ## API REST
 

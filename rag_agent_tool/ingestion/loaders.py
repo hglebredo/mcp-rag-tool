@@ -155,7 +155,9 @@ def _load_html_text(html: str) -> str:
 def _load_url(url: str) -> str:
     settings = get_settings()
     if not settings.allow_web:
-        raise PermissionError("RAG_ALLOW_WEB=false: la ingesta desde URL está deshabilitada")
+        raise PermissionError(
+            "RAG_ALLOW_WEB=false: la ingesta desde URL está deshabilitada"
+        )
     headers = {"User-Agent": settings.scraping_user_agent}
     with httpx.Client(
         timeout=settings.request_timeout_seconds,

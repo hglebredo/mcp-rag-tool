@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from datetime import UTC
 from time import perf_counter
 from typing import Any
 
@@ -33,15 +34,13 @@ def _cache_get(session, key: str) -> list[dict[str, Any]] | None:
     ).scalar_one_or_none()
     if row is None:
         return None
-    from datetime import datetime, timezone
+    from datetime import datetime
 
-    if row.expires_at and row.expires_at < datetime.now(timezone.utc):
+    if row.expires_at and row.expires_at < datetime.now(UTC):
         session.execute(delete(CacheEntry).where(CacheEntry.key == key))
         return None
     session.execute(
-        update(CacheEntry).where(CacheEntry.key == key).values(
-            hits=CacheEntry.hits + 1
-        )
+        update(CacheEntry).where(CacheEntry.key == key).values(hits=CacheEntry.hits + 1)
     )
     return row.value
 
@@ -50,11 +49,9 @@ def _cache_set(session, key: str, value: list[dict[str, Any]]) -> None:
     settings = get_settings()
     if not settings.cache_enabled:
         return
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
-    expires_at = datetime.now(timezone.utc) + timedelta(
-        seconds=settings.cache_ttl_seconds
-    )
+    expires_at = datetime.now(UTC) + timedelta(seconds=settings.cache_ttl_seconds)
     stmt = (
         insert(CacheEntry)
         .values(key=key, value=value, hits=0, expires_at=expires_at)
@@ -155,9 +152,7 @@ def semantic_search(
     coll = collection or settings.collection_name
     k = max(1, min(top_k or settings.default_top_k, settings.max_top_k))
 
-    chunks = retrieve(
-        query, top_k=k, source=source, collection=coll, use_cache=False
-    )
+    chunks = retrieve(query, top_k=k, source=source, collection=coll, use_cache=False)
     reformulated = query
     if not chunks:
         reformulated = _reformulate(query)

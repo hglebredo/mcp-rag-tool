@@ -8,7 +8,14 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 DB_URL = "postgresql+psycopg://rag:rag@pgvector:5432/rag"
-SERVICES = {"pgvector", "rag-api", "rag-agent", "rag-retrieval", "rag-ingest", "rag-generation"}
+SERVICES = {
+    "pgvector",
+    "rag-api",
+    "rag-agent",
+    "rag-retrieval",
+    "rag-ingest",
+    "rag-generation",
+}
 APP_SERVICES = {"rag-api", "rag-agent", "rag-retrieval", "rag-ingest", "rag-generation"}
 
 

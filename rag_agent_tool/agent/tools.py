@@ -13,7 +13,7 @@ from pydantic import Field
 
 from config.settings import get_settings
 from rag_agent_tool import __version__
-from rag_agent_tool.generation.generator import answer
+from rag_agent_tool.generation.generator import Generator
 from rag_agent_tool.ingestion.ingest import reingest
 from rag_agent_tool.observability.metrics import track_tool
 from rag_agent_tool.retrieval.rerank import rerank
@@ -23,7 +23,9 @@ TopK = Annotated[int | None, Field(default=None, ge=1, le=100)]
 
 
 @track_tool("rag_retrieve")
-def rag_retrieve(query: str, top_k: TopK = None, source: str | None = None) -> dict[str, Any]:
+def rag_retrieve(
+    query: str, top_k: TopK = None, source: str | None = None
+) -> dict[str, Any]:
     """Recupera fragmentos semánticamente similares a `query` con su score.
 
     Args:
@@ -38,7 +40,9 @@ def rag_retrieve(query: str, top_k: TopK = None, source: str | None = None) -> d
 
 
 @track_tool("rag_rerank")
-def rag_rerank(query: str, top_k: TopK = None, source: str | None = None) -> dict[str, Any]:
+def rag_rerank(
+    query: str, top_k: TopK = None, source: str | None = None
+) -> dict[str, Any]:
     """Recupera y reordena fragmentos relevantes para `query`.
 
     Args:
@@ -70,7 +74,7 @@ def rag_answer(
     Returns:
         `answer`, `sources` citadas y `metadata` con modelo, temperatura y chunks.
     """
-    result = answer(question, top_k=top_k, source=source)
+    result = Generator().answer(question, top_k=top_k, source=source)
     result["session_id"] = session_id
     return result
 
@@ -83,7 +87,8 @@ def rag_converse(
     history: list[dict[str, str]] | None = None,
     session_id: str | None = None,
 ) -> dict[str, Any]:
-    """Responde en modo conversacional/agéntico multi-turno (retrieve → grade → rewrite).
+    """Responde en modo conversacional/agéntico multi-turno
+    (retrieve → grade → rewrite).
 
     Args:
         question: Pregunta actual.
@@ -141,7 +146,9 @@ def rag_scrape(
     """
     from rag_agent_tool.ingestion.scrape import scrape
 
-    return scrape(url, max_depth=max_depth, max_pages=max_pages, save=save, ingest=ingest)
+    return scrape(
+        url, max_depth=max_depth, max_pages=max_pages, save=save, ingest=ingest
+    )
 
 
 @track_tool("rag_status")
@@ -149,7 +156,8 @@ def rag_status() -> dict[str, Any]:
     """Devuelve el estado del sistema: transporte, BD, tools y configuración activa.
 
     Returns:
-        Diccionario con `status`, `version`, `transport`, `tools`, `database` y `config`.
+        Diccionario con `status`, `version`, `transport`, `tools`, `database` y
+        `config`.
     """
     settings = get_settings()
     database = _database_status(settings.collection_name)

@@ -17,11 +17,11 @@ from rag_agent_tool.observability.logging import (
 )
 from rag_agent_tool.observability.metrics import (
     ERRORS,
-    OPERATIONS,
     OPERATION_LATENCY,
+    OPERATIONS,
+    render_metrics,
     track_op,
 )
-from rag_agent_tool.observability.metrics import render_metrics
 
 __all__ = [
     "ERRORS",

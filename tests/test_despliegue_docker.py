@@ -22,7 +22,14 @@ def test_docker_compose_up_build_stack():
     """`docker compose up --build` orquesta pgvector, API y las capas."""
     data = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
     services = data["services"]
-    for name in ("pgvector", "rag-api", "rag-agent", "rag-retrieval", "rag-ingest", "rag-generation"):
+    for name in (
+        "pgvector",
+        "rag-api",
+        "rag-agent",
+        "rag-retrieval",
+        "rag-ingest",
+        "rag-generation",
+    ):
         assert name in services, name
     assert services["rag-api"]["ports"] == ["8000:8000"]
     assert "5432:5432" in services["pgvector"]["ports"]

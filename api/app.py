@@ -1,11 +1,12 @@
-"""API REST: contrato de tools, ingesta/scraping y ejecución sobre el mismo código MCP."""
+"""API REST: contrato de tools, ingesta/scraping y ejecución MCP."""
 
 from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Callable
 from contextlib import asynccontextmanager
-from typing import Any, Callable
+from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import PlainTextResponse
@@ -19,6 +20,7 @@ from rag_agent_tool.agent.agentic import converse, rag_answer_agentic
 from rag_agent_tool.ingestion.ingest import ingest
 from rag_agent_tool.ingestion.loaders import SUPPORTED_EXTENSIONS
 from rag_agent_tool.ingestion.scrape import scrape
+from rag_agent_tool.observability import metrics as obs
 from rag_agent_tool.observability import (
     new_request_id,
     render_metrics,
@@ -26,10 +28,10 @@ from rag_agent_tool.observability import (
     set_request_id,
     setup_logging,
 )
-from rag_agent_tool.observability import metrics as obs
-from rag_agent_tool.retrieval.retrieve import retrieve
 from rag_agent_tool.retrieval.rerank import rerank
+from rag_agent_tool.retrieval.retrieve import retrieve
 from rag_agent_tool.server import create_server
+from rag_agent_tool.utils.llm import get_llm_client
 
 setup_logging()
 api_logger = logging.getLogger("rag.api")
@@ -175,15 +177,40 @@ async def status() -> dict[str, Any]:
     return tools.rag_status()
 
 
+def _llm_available() -> bool:
+    """Comprueba que el cliente LLM está configurado (sin llamada de red)."""
+    settings = get_settings()
+    if not settings.llm_model:
+        return False
+    try:
+        get_llm_client()
+    except Exception:  # noqa: BLE001 - el healthcheck no debe tumbar
+        return False
+    return True
+
+
 @app.get("/health")
 def health() -> dict[str, Any]:
-    """Estado del sistema vía rag_status()."""
-    return tools.rag_status()
+    """Healthcheck activo: verifica BD (socket) y LLM (cliente) en tiempo real.
+
+    A diferencia de ``/status`` (estado en memoria vía ``rag_status``),
+    ``/health`` comprueba conectividad real, útil para orquestadores
+    (Kubernetes liveness/readiness probes).
+    """
+    database = _db_available()
+    llm = _llm_available()
+    if not (database and llm):
+        raise HTTPException(status_code=503, detail="degraded: BD o LLM no disponibles")
+    return {
+        "status": "ok",
+        "database": {"connected": database},
+        "llm": {"available": llm},
+    }
 
 
 @app.get("/sources")
 def sources() -> dict[str, Any]:
-    """Formatos soportados y directorio de fuentes (usado para diagnóstico/observabilidad)."""
+    """Formatos soportados y directorio de fuentes."""
     return {
         "supported_formats": sorted(SUPPORTED_EXTENSIONS),
         "sources_dir": get_settings().sources_dir,
@@ -193,6 +220,7 @@ def sources() -> dict[str, Any]:
 
 class SessionRequest(BaseModel):
     """Obtiene una sesión persistente o estadísticas globales."""
+
     session_id: str | None = None
 
 

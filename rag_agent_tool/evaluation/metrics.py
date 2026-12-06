@@ -11,12 +11,13 @@ El transporte LLM es inyectable (``chat``) para poder evaluar sin red.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from typing import Any, Callable, Optional
+from collections.abc import Callable, Sequence
+from typing import Any
 
 from rag_agent_tool.utils.llm import ChatFn, chat_json
 
-CONTEXT_PRECISION_PROMPT = """You are evaluating a retrieval-augmented generation system.
+CONTEXT_PRECISION_PROMPT = """
+You are evaluating a retrieval-augmented generation system.
 
 Question: {question}
 Answer: {answer}
@@ -40,7 +41,8 @@ Answer: {answer}
 Return ONLY a JSON object with this exact shape:
 {{"statements": ["statement 1", "statement 2"]}}"""
 
-FAITHFULNESS_PROMPT = """You are judging whether statements are supported by the context.
+FAITHFULNESS_PROMPT = """
+You are judging whether statements are supported by the context.
 
 Context:
 {context}
@@ -63,14 +65,16 @@ Answer: {answer}
 Retrieved contexts:
 {contexts}
 
-For each context, decide whether it is relevant to the question (regardless of whether the answer used it).
+For each context, decide whether it is relevant to the question
+(regardless of whether the answer used it).
 Return ONLY a JSON object with this exact shape:
 {{"verdicts": [{{"id": 1, "verdict": 0, "reason": "..."}}]}}
 
 Use verdict 1 when the context is relevant to the question and 0 when it is not.
 Include one entry per context id, in order."""
 
-ANSWER_RELEVANCE_PROMPT = """You are evaluating whether an answer fully addresses a question.
+ANSWER_RELEVANCE_PROMPT = """
+You are evaluating whether an answer fully addresses a question.
 
 Question: {question}
 Answer: {answer}
@@ -79,7 +83,8 @@ Decide whether the answer fully and completely addresses the question.
 Return ONLY a JSON object with this exact shape:
 {{"relevant": true, "reason": "..."}}
 
-Use true when the answer fully addresses the question and false when it is incomplete or off-topic."""
+Use true when the answer fully addresses the question and false when it is
+incomplete or off-topic."""
 
 HALLUCINATION_PROMPT = """You are detecting hallucinations in a RAG system.
 
@@ -88,7 +93,8 @@ Answer: {answer}
 Context:
 {context}
 
-Identify statements in the answer that are NOT supported by the context (hallucinations).
+Identify statements in the answer that are NOT supported by the context
+(hallucinations).
 Return ONLY a JSON object with this exact shape:
 {{"hallucinations": ["statement 1", "statement 2"]}}
 
@@ -174,14 +180,14 @@ def faithfulness(
         chat=chat,
         component="judge",
     )
-    statements = [str(s).strip() for s in decomposition.get("statements", []) if str(s).strip()]
+    statements = [
+        str(s).strip() for s in decomposition.get("statements", []) if str(s).strip()
+    ]
     if not statements:
         return {"score": 1.0, "statements": [], "verdicts": []}
 
     numbered = "\n".join(f"[{i}] {s}" for i, s in enumerate(statements, 1))
-    prompt = FAITHFULNESS_PROMPT.format(
-        context="\n\n".join(texts), statements=numbered
-    )
+    prompt = FAITHFULNESS_PROMPT.format(context="\n\n".join(texts), statements=numbered)
     payload = chat_json(prompt, chat=chat, component="judge")
     verdicts = _verdicts_by_id(payload, len(statements))
 
@@ -254,9 +260,13 @@ def hallucination_count(
     if not context:
         return {"hallucinations": [], "count": 0}
 
-    prompt = HALLUCINATION_PROMPT.format(question=question, answer=answer, context=context)
+    prompt = HALLUCINATION_PROMPT.format(
+        question=question, answer=answer, context=context
+    )
     payload = chat_json(prompt, chat=chat, component="judge")
-    hallucinations = [str(h).strip() for h in payload.get("hallucinations", []) if str(h).strip()]
+    hallucinations = [
+        str(h).strip() for h in payload.get("hallucinations", []) if str(h).strip()
+    ]
     return {
         "hallucinations": hallucinations,
         "count": len(hallucinations),
@@ -291,19 +301,19 @@ def evaluate_question(
     top_k: int | None = None,
     source: str | None = None,
     chat: ChatFn | None = None,
-    retrieve_fn: Optional[Callable[..., list[dict[str, Any]]]] = None,
-    answer_fn: Optional[Callable[..., dict[str, Any]]] = None,
+    retrieve_fn: Callable[..., list[dict[str, Any]]] | None = None,
+    answer_fn: Callable[..., dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Ejecuta el pipeline RAG completo y evalúa el resultado.
 
     Útil para *smoke tests* y para construir un dataset de evaluación.
     """
 
-    from rag_agent_tool.generation.generator import answer as _default_answer
+    from rag_agent_tool.generation.generator import Generator
     from rag_agent_tool.retrieval.retrieve import retrieve as _default_retrieve
 
     retrieve = retrieve_fn or _default_retrieve
-    answer = answer_fn or _default_answer
+    answer = answer_fn or Generator().answer
 
     chunks = retrieve(question, top_k=top_k, source=source)
     result = answer(question, top_k=top_k, source=source, chunks=chunks)

@@ -9,11 +9,11 @@ se reanuda. Cuando se migre a LangGraph, estos tipos mapean a
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 
 
-class HitlAction(str, Enum):
+class HitlAction(StrEnum):
     ANSWER = "answer"  # aprobar generación de respuesta
     REINGEST = "reingest"  # aprobar reindexado
 
@@ -38,7 +38,7 @@ class PendingApproval:
         return data
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "PendingApproval":
+    def from_dict(cls, data: dict[str, Any]) -> PendingApproval:
         return cls(
             action=HitlAction(data.get("action", HitlAction.ANSWER.value)),
             question=data.get("question"),
@@ -62,7 +62,7 @@ class HumanDecision:
     edited_answer: str | None = None
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "HumanDecision":
+    def from_dict(cls, data: dict[str, Any]) -> HumanDecision:
         return cls(
             approved=bool(data.get("approved", False)),
             note=str(data.get("note", "")),

@@ -108,7 +108,9 @@ def test_ingest_text_produces_chunked_embeddings(monkeypatch):
     monkeypatch.setattr("rag_agent_tool.ingestion.ingest.init_db", lambda *a, **k: None)
     monkeypatch.setattr("rag_agent_tool.ingestion.ingest.embed_chunks", fake_embed)
 
-    largo = "Párrafo uno de contenido. " * 40 + "\n\n" + "Párrafo dos de contenido. " * 40
+    largo = (
+        "Párrafo uno de contenido. " * 40 + "\n\n" + "Párrafo dos de contenido. " * 40
+    )
     result = ingest_text(largo, "manual.txt", format="txt")
 
     assert result["status"] == "ok"

@@ -17,11 +17,12 @@ respuesta solo se genera tras ``resume_agentic(state, decision)``.
 
 from __future__ import annotations
 
-from typing import Any, Callable, Optional
+from collections.abc import Callable
+from typing import Any
 
 from config.settings import get_settings
 from rag_agent_tool.agent.hitl import HitlAction, HumanDecision, PendingApproval
-from rag_agent_tool.generation.generator import answer as _default_answer
+from rag_agent_tool.generation.generator import Generator
 from rag_agent_tool.observability.logging import get_logger
 from rag_agent_tool.retrieval.retrieve import retrieve as _default_retrieve
 from rag_agent_tool.utils.llm import chat_completion as _default_chat
@@ -34,10 +35,11 @@ _INSUFFICIENT_MARKER = "No encontré información suficiente"
 
 # ── Juez y reescritura ─────────────────────────────────────────────────
 
+
 def _grade(
     answer_text: str,
     *,
-    grade_fn: Optional[Callable[[str], bool]] = None,
+    grade_fn: Callable[[str], bool] | None = None,
 ) -> bool:
     """Devuelve True si la respuesta es insuficiente (debe seguir el bucle)."""
     if grade_fn is not None:
@@ -49,7 +51,7 @@ def _rewrite_query(
     question: str,
     previous_answer: str,
     *,
-    rewrite_fn: Optional[Callable[[str, str], str]] = None,
+    rewrite_fn: Callable[[str, str], str] | None = None,
     chat_fn: Callable[[list[dict[str, str]]], str] = _default_chat,
 ) -> str:
     if rewrite_fn is not None:
@@ -77,19 +79,20 @@ def _rewrite_query(
 
 # ── API pública ────────────────────────────────────────────────────────
 
+
 def rag_answer_agentic(
     question: str,
     *,
-    top_k: Optional[int] = None,
-    source: Optional[str] = None,
-    max_steps: Optional[int] = None,
-    retrieve_fn: Optional[Callable[..., list[dict[str, Any]]]] = None,
-    answer_fn: Optional[Callable[..., dict[str, Any]]] = None,
-    grade_fn: Optional[Callable[[str], bool]] = None,
-    rewrite_fn: Optional[Callable[[str, str], str]] = None,
+    top_k: int | None = None,
+    source: str | None = None,
+    max_steps: int | None = None,
+    retrieve_fn: Callable[..., list[dict[str, Any]]] | None = None,
+    answer_fn: Callable[..., dict[str, Any]] | None = None,
+    grade_fn: Callable[[str], bool] | None = None,
+    rewrite_fn: Callable[[str, str], str] | None = None,
     chat_fn: Callable[[list[dict[str, str]]], str] = _default_chat,
-    session_id: Optional[str] = None,
-    history: Optional[list[dict[str, str]]] = None,
+    session_id: str | None = None,
+    history: list[dict[str, str]] | None = None,
     hitl: bool | None = None,
 ) -> dict[str, Any]:
     """Bucle agéntico retrieve → grade → (rewrite → retrieve)* → answer.
@@ -113,14 +116,16 @@ def rag_answer_agentic(
     """
     settings = get_settings()
     history = history or []
-    steps_limit = max(1, max_steps if max_steps is not None else settings.agentic_max_steps)
+    steps_limit = max(
+        1, max_steps if max_steps is not None else settings.agentic_max_steps
+    )
     hitl_on = settings.agentic_hitl if hitl is None else hitl
 
     retrieve = retrieve_fn or _default_retrieve
-    answer = answer_fn or _default_answer
+    answer = answer_fn or Generator().answer
 
     current_question = question
-    last_result: Optional[dict[str, Any]] = None
+    last_result: dict[str, Any] | None = None
     steps: list[dict[str, Any]] = []
     proposed_chunks: list[dict[str, Any]] = []
 
@@ -208,7 +213,7 @@ def resume_agentic(
     pending: PendingApproval | dict[str, Any] | str,
     decision: HumanDecision | dict[str, Any] | None = None,
     *,
-    answer_fn: Optional[Callable[..., dict[str, Any]]] = None,
+    answer_fn: Callable[..., dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Reanuda una acción pausada (HITL) con la decisión humana.
 
@@ -252,7 +257,9 @@ def resume_agentic(
 
     if decision.edited_answer is not None:
         chunks = (
-            decision.edited_chunks if decision.edited_chunks is not None else pending.chunks
+            decision.edited_chunks
+            if decision.edited_chunks is not None
+            else pending.chunks
         )
         return {
             **base,
@@ -263,8 +270,10 @@ def resume_agentic(
             "edited_answer": True,
         }
 
-    chunks = decision.edited_chunks if decision.edited_chunks is not None else pending.chunks
-    answer = answer_fn or _default_answer
+    chunks = (
+        decision.edited_chunks if decision.edited_chunks is not None else pending.chunks
+    )
+    answer = answer_fn or Generator().answer
     updated_history = list(pending.history or [])
     if question:
         updated_history.append({"role": "user", "content": question})
@@ -279,10 +288,10 @@ def resume_agentic(
 def converse(
     question: str,
     *,
-    top_k: Optional[int] = None,
-    source: Optional[str] = None,
-    history: Optional[list[dict[str, str]]] = None,
-    session_id: Optional[str] = None,
+    top_k: int | None = None,
+    source: str | None = None,
+    history: list[dict[str, str]] | None = None,
+    session_id: str | None = None,
 ) -> dict[str, Any]:
     """Compatibilidad con el contrato existente de ``rag_converse``.
 
@@ -292,7 +301,7 @@ def converse(
     settings = get_settings()
     history = history or []
     if not settings.agentic_enabled:
-        result = _default_answer(question, top_k=top_k, source=source)
+        result = Generator().answer(question, top_k=top_k, source=source)
         result.update(
             {
                 "session_id": session_id,

@@ -45,3 +45,10 @@ crea el usuario `rag`, la contraseña `rag` y la base de datos `rag`.
 
 Todas las variables se configuran en `.env` (ver
 [`configuration.md`](configuration.md)).
+
+## Migraciones
+
+El script `python -m scripts.migrate` aplica (idempotente, sin tocar datos
+existentes) las tablas base (`chunks`, `cache`, `sessions`), la tabla de
+evaluación `rag_eval_runs` y el índice sobre `CacheEntry.expires_at`.
+El servicio `rag-generation` ejecuta el script al levantar el stack.

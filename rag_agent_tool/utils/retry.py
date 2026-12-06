@@ -32,7 +32,9 @@ def with_retry(
             last = exc
             if not is_transient(exc) or attempt >= max_retries:
                 raise
-            sleep_for = backoff_seconds * (2**attempt) + random.uniform(0, backoff_seconds)
+            sleep_for = backoff_seconds * (2**attempt) + random.uniform(
+                0, backoff_seconds
+            )
             time.sleep(sleep_for)
     assert last is not None
     raise last
@@ -52,7 +54,9 @@ async def with_retry_async(
             last = exc
             if not is_transient(exc) or attempt >= max_retries:
                 raise
-            sleep_for = backoff_seconds * (2**attempt) + random.uniform(0, backoff_seconds)
+            sleep_for = backoff_seconds * (2**attempt) + random.uniform(
+                0, backoff_seconds
+            )
             await asyncio.sleep(sleep_for)
     assert last is not None
     raise last

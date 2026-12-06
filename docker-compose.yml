@@ -63,7 +63,7 @@ services:
 
   rag-generation:
     build: .
-    command: python -m rag_agent_tool.generation.generation
+    command: python -m scripts.migrate
     env_file: .env
     environment:
       RAG_DATABASE_URL: postgresql+psycopg://rag:rag@pgvector:5432/rag
