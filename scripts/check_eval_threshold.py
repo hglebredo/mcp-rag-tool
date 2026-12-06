@@ -7,8 +7,7 @@ un despliegue cuando la calidad del índice degrada.
 Uso::
 
     python scripts/check_eval_threshold.py --dataset data/eval_dataset.jsonl
-    python scripts/check_eval_threshold.py --dataset data/eval_dataset.jsonl \
-        --min-faithfulness 0.8 --min-precision 0.6
+    python scripts/check_eval_threshold.py --dataset data/eval_dataset.jsonl --min-faithfulness 0.8 --min-precision 0.6
     python scripts/check_eval_threshold.py --dataset data/eval_dataset.jsonl --store
 """
 
@@ -40,22 +39,9 @@ def main() -> int:
         default=0.5,
         help="Umbral mínimo de Context Precision medio (default: 0.5).",
     )
-    parser.add_argument(
-        "--top-k",
-        type=int,
-        default=None,
-        help="Chunks por consulta (default: RAG_DEFAULT_TOP_K).",
-    )
-    parser.add_argument(
-        "--agentic",
-        action="store_true",
-        help="Usar el bucle agéntico para generar respuestas.",
-    )
-    parser.add_argument(
-        "--store",
-        action="store_true",
-        help="Guardar resultados en PostgreSQL (tabla rag_eval_runs).",
-    )
+    parser.add_argument("--top-k", type=int, default=None, help="Chunks por consulta (default: RAG_DEFAULT_TOP_K).")
+    parser.add_argument("--agentic", action="store_true", help="Usar el bucle agéntico para generar respuestas.")
+    parser.add_argument("--store", action="store_true", help="Guardar resultados en PostgreSQL (tabla rag_eval_runs).")
     args = parser.parse_args()
 
     from scripts.evaluate_rag import load_dataset
@@ -77,7 +63,9 @@ def main() -> int:
 
                 chunks = retrieve(question, top_k=args.top_k)
                 result = rag_answer_agentic(question, top_k=args.top_k)
-                metrics = evaluate_answer(question, result.get("answer", ""), chunks)
+                metrics = evaluate_answer(
+                    question, result.get("answer", ""), chunks
+                )
                 result["metrics"] = metrics
             else:
                 result = evaluate_question(question, top_k=args.top_k)

@@ -83,9 +83,7 @@ def semantic_chunk_text(
     for index, sentence in enumerate(sentences):
         candidate_len = current_len + len(sentence) + (1 if current else 0)
         boundary = index > 0 and similarities[index - 1] < threshold
-        if current and (
-            candidate_len > chunk_size or (boundary and current_len >= chunk_size // 2)
-        ):
+        if current and (candidate_len > chunk_size or (boundary and current_len >= chunk_size // 2)):
             groups.append(" ".join(current))
             current = []
             current_len = 0

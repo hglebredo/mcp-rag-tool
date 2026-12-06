@@ -7,7 +7,7 @@ pregunta. Permite comparar scores entre versiones del índice o configuraciones.
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import Column, DateTime, Float, Integer, String, Text
 from sqlalchemy.orm import DeclarativeBase
@@ -57,7 +57,7 @@ def save_eval_run(
     session = get_sessionmaker()()
     try:
         run = RagEvalRun(
-            run_at=datetime.now(UTC),
+            run_at=datetime.now(timezone.utc),
             dataset=dataset,
             top_k=top_k,
             agentic=1 if agentic else 0,
