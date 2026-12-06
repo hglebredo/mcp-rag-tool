@@ -36,7 +36,10 @@ def test_server_registers_seven_tools_with_typed_schemas():
                 ["question"],
             ),
             "rag_reingest": ({"source"}, []),
-            "rag_scrape": ({"url", "max_depth", "max_pages", "save", "ingest"}, ["url"]),
+            "rag_scrape": (
+                {"url", "max_depth", "max_pages", "save", "ingest"},
+                ["url"],
+            ),
             "rag_status": (set(), []),
         }
         for tool in registered:

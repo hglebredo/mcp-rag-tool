@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import delete
+from sqlalchemy import delete, func
 
 from config.settings import get_settings
 from db.models import CacheEntry, Chunk
@@ -30,8 +30,14 @@ logger = get_logger(__name__)
 
 
 def _invalidate_cache(session) -> None:
-    """Cualquier cambio en los chunks invalida la caché de recuperación."""
-    session.execute(delete(CacheEntry))
+    """Invalida solo las entradas de caché cuya TTL ya venció.
+
+    En lugar de un ``DELETE * FROM cache`` (que vaciaba toda la caché en
+    cada ingesta y penalizaba las lecturas durante ingesta masiva), se
+    eliminan únicamente las filas expiradas, usando el índice sobre
+    ``CacheEntry.expires_at``. Las entradas dentro del TTL se conservan.
+    """
+    session.execute(delete(CacheEntry).where(CacheEntry.expires_at < func.now()))
 
 
 def ingest_text(
@@ -125,7 +131,7 @@ def ingest_directory(
     *,
     collection: str | None = None,
 ) -> dict[str, Any]:
-    """Indexa todos los archivos soportados de un directorio, sin abortar por errores."""
+    """Indexa todos los archivos soportados de un directorio, sin abortar el lote."""
     settings = get_settings()
     coll = collection or settings.collection_name
     root = Path(directory or settings.sources_dir).expanduser()

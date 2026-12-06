@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from rag_agent_tool.retrieval.retrieve import retrieve
-
 SYSTEM_PROMPT = """Eres un asistente RAG. Responde SOLO usando el CONTEXTO numerado.
 - No inventes datos, fechas ni citas.
 - Cita cada afirmación con el formato [n], donde n es el número del fragmento usado.

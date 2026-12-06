@@ -1,15 +1,10 @@
 # MCP RAG Tool
 
-Servidor **MCP (stdio)** con RAG incorporado y las 7 tools del contrato `FEAT001`:
-`rag_retrieve`, `rag_rerank`, `rag_answer`, `rag_converse`, `rag_reingest`, `rag_scrape` y `rag_status`.
+La herramienta `mcp-rag-tool` es un servidor MCP (Model Context Protocol) con API REST integrada que implementa un pipeline RAG completo sobre _PostgreSQL/pgvector_. 
 
-El mismo contrato se expone por **API REST** (`GET /tools`), reutilizando las funciones
-tipadas de `rag_agent_tool/agent/tools.py`. El transporte MCP por defecto es `stdio` y
-se controla con `MCP_TRANSPORT`.
+El sistema expone siete herramientas: `rag_retrieve`, `rag_rerank`, `rag_answer`, `rag_converse`, `rag_reingest`, `rag_scrape` y `rag_status`. Y que permiten recuperar fragmentos semánticos, reordenarlos con reranking _LLM-as-judge_, generar respuestas deterministas citando fuentes, mantener conversaciones multi-turno, ingerir múltiples formatos (PDF, DOCX, CSV, XLSX, HTML, MD), scrapear páginas web en anchura y consultar el estado del sistema. El pipeline de ingesta cubre la carga, preprocesamiento, deduplicación, chunking con solapamiento, generación de embeddings y persistencia; el bucle agéntico opcional implementa un _ciclo retrieve_ → _grade_ → _rewrite con límite configurable_ y soporte para _human-in-the-loop (HITL)_.
 
-## Estado de esta fase
-
-Implementadas las fases **FEAT001 + US001**, **FEAT002 + US002**, **FEAT003–FEAT008**, **FEAT009**, **FEAT010 + US010** y **FEAT011 + US011**:
+## Características en este momento del desarrollo
 
 - Servidor MCP vía SDK de Python (`MCPServer`, antiguo `FastMCP`) en `rag_agent_tool/server.py`.
 - Contrato único de tools, con firmas tipadas, docstrings y `@track_tool`.
@@ -23,15 +18,23 @@ Implementadas las fases **FEAT001 + US001**, **FEAT002 + US002**, **FEAT003–FE
   `GET /sessions`, `POST /evaluate`, `POST /retrieve`, `POST /answer`,
   `POST /answer/resume` y `POST /tools/{name}/invoke`.
 - Reintentos con backoff ante errores transitorios (429/5xx/timeouts) en
-  llamadas al LLM y de embeddings (FEAT010/US010), con configuración
+  llamadas al LLM y de embeddings, con configuración
   `RAG_LLM_MAX_RETRIES`, `RAG_LLM_TIMEOUT_SECONDS` y
   `RAG_EMBEDDING_TIMEOUT_SECONDS`.
 - Tests de contrato, MCP, ingesta, evaluación, observabilidad, resiliencia
   y del caso de uso US001/US002/US010/US011.
+- Despliegue con Docker multi-capa: `Dockerfile`
+  (`python:3.12-slim`) y `docker-compose.yml` con `pgvector`
+  (5432), `rag-api` (puerto 8000) y las capas `rag-agent`,
+  `rag-retrieval`, `rag-ingest`, `rag-generation`; los servicios
+  usan `env_file: .env` y `RAG_DATABASE_URL=postgresql+psycopg://rag:rag@pgvector:5432/rag`.
+- Configuración sin hardcode (FEAT013/US013): toda la configuración se
+  lee desde `.env` / `.env.example` con prefijo `RAG_*`
+  (`env_prefix="RAG_"` en `config/settings.py`).
 
 ## Estructura
 
-```
+```text  
 config/                settings (RAG_* / MCP_TRANSPORT)
 db/                    modelos y sesiones PostgreSQL + pgvector
 rag_agent_tool/
@@ -53,10 +56,14 @@ rag_agent_tool/
 ├── evaluation/        métricas RAG (LLM-as-judge), store (FEAT008)
 └── security/          (reservado para auth/rate limit)
 api/app.py             FastAPI
+Dockerfile              imagen única (python:3.12-slim)
+docker-compose.yml      pgvector + rag-api, rag-agent, rag-retrieval, rag-ingest, rag-generation
 tests/                 pytest (sin credenciales reales)
 ```
 
 ## Arranque local
+
+> Requiere Base de Datos PostgreSQL con `pgvector` instalado.
 
 ```bash
 python -m venv .venv
@@ -80,6 +87,22 @@ API REST:
 uvicorn api.app:app --host 0.0.0.0 --port 8000
 curl http://localhost:8000/tools
 ```
+
+## Despliegue con Docker
+
+> La Base de Datos PostgreSQL con pgvector se despliega en contenedor automáticamente.
+
+```bash
+docker compose up --build
+```
+
+Servicios del stack: `pgvector` (PostgreSQL + pgvector en el puerto 5432),
+`rag-api` (API REST en el puerto 8000) y las capas `rag-agent`,
+`rag-retrieval`, `rag-ingest` y `rag-generation`, construidas desde el
+`Dockerfile` único (`python:3.12-slim`). Los servicios usan `.env`
+(`env_file`) y `RAG_DATABASE_URL=postgresql+psycopg://rag:rag@pgvector:5432/rag`.
+
+Detalle en [`docs/deployment.md`](docs/deployment.md).
 
 ## Ingesta
 
@@ -133,14 +156,14 @@ Detalle del contrato: [`docs/agent.md`](docs/agent.md). Variables:
 python -m pytest
 ```
 
-Los tests no requieren PostgreSQL ni API key: mockean recuperación/generación,
-embeddings, sesiones de BD y HTTP, y comprueban el contrato MCP, la paridad con
-REST, los loaders, la idempotencia y el crawling.
+> Los tests no requieren PostgreSQL ni API key: mockean recuperación/generación,
+> embeddings, sesiones de BD y HTTP, y comprueban el contrato MCP, la paridad con
+> REST, los loaders, la idempotencia y el crawling.
 
 ## Notas de compatibilidad
 
-- Requiere `mcp>=2` (SDK actual). En v2 `FastMCP` se llama `MCPServer`; el módulo
-  `rag_agent_tool/server.py` usa `MCPServer` manteniendo el mismo rol.
+- Requiere `mcp>=2`. En v2 `FastMCP` se llama `MCPServer`; el módulo   `rag_agent_tool/server.py` 
+  usa `MCPServer` manteniendo el mismo rol.
 - Los logs se escriben por **stderr** para no contaminar el canal stdio de MCP.
 - `rag_status` devuelve `degraded` si PostgreSQL no está accesible; el resto de
   tools devuelven el error correspondiente.

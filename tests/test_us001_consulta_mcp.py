@@ -10,17 +10,28 @@ from api.app import app
 from rag_agent_tool.server import create_server
 
 
-def test_us001_retrieve_then_answer(fake_retrieve, monkeypatch):
-    monkeypatch.setattr(
-        "rag_agent_tool.agent.tools.answer",
-        lambda question, **kw: {
+class _FakeGenerator:
+    """Sustituye a ``Generator`` por su interfaz pública (``answer``)."""
+
+    def __init__(self):
+        pass
+
+    def answer(self, question, **kwargs):
+        return {
             "question": question,
             "answer": "El servidor expone siete herramientas [1].",
-            "sources": [{"index": 1, "source": "manual.pdf", "score": 0.93, "chunk_id": 1}],
-            "metadata": {"chunks": 2, "temperature": 0},
-            "session_id": None,
-        },
-    )
+            "sources": [
+                {"index": 1, "source": "manual.pdf", "score": 0.93, "chunk_id": 1}
+            ],
+            "context_chunks": [],
+            "model": "gpt-4o-mini",
+            "cached": False,
+            "temperature": 0.0,
+        }
+
+
+def test_us001_retrieve_then_answer(fake_retrieve, monkeypatch):
+    monkeypatch.setattr("rag_agent_tool.agent.tools.Generator", _FakeGenerator)
 
     async def _check():
         server = create_server()

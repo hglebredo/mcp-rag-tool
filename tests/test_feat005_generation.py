@@ -6,12 +6,9 @@ build_context y caché de respuestas (clave gen:). Sin BD ni LLM reales.
 
 from __future__ import annotations
 
-import pytest
-
-from rag_agent_tool.generation import generation as gen_mod
-from rag_agent_tool.generation.generation import Generator
+from rag_agent_tool.generation import Generator
+from rag_agent_tool.generation import generator as gen_mod
 from rag_agent_tool.generation.prompt import build_context
-
 
 CHUNKS = [
     {
@@ -166,14 +163,9 @@ def test_generator_retrieves_when_chunks_omitted(monkeypatch):
     assert len(result["context_chunks"]) == 2
 
 
-def test_answer_function_still_works(monkeypatch):
-    """Retrocompatibilidad: generator.answer (función de generator.py) sigue."""
-    from rag_agent_tool.generation import generator as gen_mod_func
+def test_module_public_api_is_generator_only():
+    """La única API pública del módulo es la clase Generator (sin `answer`)."""
+    import rag_agent_tool.generation.generator as gen_mod_func
 
-    monkeypatch.setattr(gen_mod_func, "retrieve", lambda *a, **k: list(CHUNKS))
-    monkeypatch.setattr(
-        gen_mod_func, "chat_completion", lambda messages: "Usa stdio [1]."
-    )
-    result = gen_mod_func.answer("¿transporte?")
-    assert result["answer"] == "Usa stdio [1]."
-    assert result["metadata"]["temperature"] == 0
+    assert not hasattr(gen_mod_func, "answer")
+    assert hasattr(gen_mod_func, "Generator")
