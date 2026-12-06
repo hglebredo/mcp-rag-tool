@@ -97,6 +97,68 @@ Servicios del stack: `pgvector` (PostgreSQL + pgvector en el puerto 5432),
 
 Detalle en [`docs/deployment.md`](docs/deployment.md).
 
+## Despliegue rápido con Docker
+
+El proyecto incluye un `Dockerfile` **multietapa** (builder + runtime) y un
+`docker-compose.yml` que levanta la app FastAPI junto a PostgreSQL con pgvector
+en un solo comando.
+
+```bash
+# 1. Copia el ejemplo de variables de entorno y ajusta lo que necesites
+copy .env.example .env          # Windows
+# cp .env.example .env          # Linux/macOS
+
+# 2. Construye las imágenes y levanta los servicios
+docker compose up --build
+
+# 3. La API REST queda en http://localhost:8000
+curl http://localhost:8000/tools
+
+### Inicialización de la base de datos
+
+El servicio `db` monta `docker/init.sql` en `/docker-entrypoint-initdb.d/`,
+por lo que PostgreSQL ejecuta automáticamente al arrancar (solo la primera vez
+que se crea el volumen):
+
+- Conecta a la base de datos `rag`
+- Crea la extensión `pgvector` (`CREATE EXTENSION IF NOT EXISTS vector`)
+
+Cuando la app arranca, `db.init_db()` crea las tablas `chunks`, `cache` y
+`sessions` si aún no existen.
+
+# 4. Para parar y borrar contenedores (mantiene el volumen de BD)
+docker compose down
+
+# Borrar también el volumen de PostgreSQL (¡pierdes los datos indexados!)
+docker compose down -v
+```
+
+Servidor MCP (stdio) dentro del contenedor:
+
+```bash
+docker compose run --rm app python -m rag_agent_tool.server
+```
+
+Ingesta de documentos colocados en `./data/sources` (montados en el contenedor):
+
+```bash
+docker compose exec app python -m rag_agent_tool.ingestion.ingest
+docker compose exec app python -m rag_agent_tool.ingestion.ingest --reingest
+```
+
+### Variables de entorno clave en `.env`
+
+| Variable | Valor por defecto en compose | Descripción |
+|---|---|---|
+| `RAG_DATABASE_URL` | `postgresql+psycopg://postgres:postgres@db:5432/rag` | URL de PostgreSQL |
+| `RAG_LLM_API_KEY` | (vacío) | API key del LLM / embeddings |
+| `RAG_EMBEDDING_API_KEY` | (vacío) | API key de embeddings |
+| `RAG_ALLOW_WEB` | `false` | Permitir indexar URLs |
+| `RAG_ALLOW_SCRAPING` | `false` | Permitir crawling web |
+| `RAG_LOG_LEVEL` | `INFO` | Nivel de logs |
+
+Las variables que no definas en `.env` toman el valor por defecto del `Dockerfile`.
+
 ## Ingesta
 
 Coloca los archivos en `RAG_SOURCES_DIR` (`data/sources` por defecto) y ejecuta:

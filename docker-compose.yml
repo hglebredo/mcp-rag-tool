@@ -1,74 +1,46 @@
-# Docker Compose: PostgreSQL/pgvector + las capas por comando.
-# Servicios: pgvector (5432), rag-api (8000) y las capas rag-agent,
-# rag-retrieval, rag-ingest, rag-generation (misma imagen del Dockerfile).
-# Configuración: `.env` (copiar de `.env.example`); `RAG_DATABASE_URL`
-# apunta a `pgvector:5432`.
+# Despliegue rápido: docker compose up --build
+# Requiere: Docker + Docker Compose
+# Variables de entorno: ajusta .env o exporta antes de levantar.
+version: "3.9"
 
 services:
-  pgvector:
-    image: pgvector/pgvector:pg16
-    env_file: .env
+  db:
+    image: pgvector/pgvector:pg17
+    container_name: mcp-rag-db
     environment:
-      POSTGRES_USER: rag
-      POSTGRES_PASSWORD: rag
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
       POSTGRES_DB: rag
-      RAG_DATABASE_URL: postgresql+psycopg://rag:rag@pgvector:5432/rag
     ports:
       - "5432:5432"
     volumes:
-      - pgvector_data:/var/lib/postgresql/data
+      - rag_db_data:/var/lib/postgresql/data
+      - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U rag -d rag"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d rag"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
 
-  rag-api:
-    build: .
-    command: uvicorn api.app:app --host 0.0.0.0 --port 8000
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: mcp-rag-app
+    depends_on:
+      db:
+        condition: service_healthy
     ports:
       - "8000:8000"
-    env_file: .env
+    env_file:
+      - .env
     environment:
-      RAG_DATABASE_URL: postgresql+psycopg://rag:rag@pgvector:5432/rag
-    depends_on:
-      - pgvector
-
-  rag-agent:
-    build: .
-    command: python -m rag_agent_tool.server
-    env_file: .env
-    environment:
-      RAG_DATABASE_URL: postgresql+psycopg://rag:rag@pgvector:5432/rag
-    depends_on:
-      - pgvector
-
-  rag-retrieval:
-    build: .
-    command: python -m rag_agent_tool.retrieval.retrieve
-    env_file: .env
-    environment:
-      RAG_DATABASE_URL: postgresql+psycopg://rag:rag@pgvector:5432/rag
-    depends_on:
-      - pgvector
-
-  rag-ingest:
-    build: .
-    command: python -m rag_agent_tool.ingestion.ingest
-    env_file: .env
-    environment:
-      RAG_DATABASE_URL: postgresql+psycopg://rag:rag@pgvector:5432/rag
-    depends_on:
-      - pgvector
-
-  rag-generation:
-    build: .
-    command: python -m scripts.migrate
-    env_file: .env
-    environment:
-      RAG_DATABASE_URL: postgresql+psycopg://rag:rag@pgvector:5432/rag
-    depends_on:
-      - pgvector
+      # Sobrescribe la URL de BD para apuntar al servicio db de Compose
+      RAG_DATABASE_URL: postgresql+psycopg://postgres:postgres@db:5432/rag
+    volumes:
+      # Monta sources para que la ingesta lea los archivos del host
+      - ./data/sources:/app/data/sources
+    restart: unless-stopped
 
 volumes:
-  pgvector_data:
+  rag_db_data:
