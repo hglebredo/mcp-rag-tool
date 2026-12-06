@@ -23,6 +23,14 @@ from collections.abc import Callable, Iterator
 from functools import wraps
 from time import perf_counter
 
+try:  # pragma: no cover - OpenAI siempre instalado en este proyecto
+    from openai import APIConnectionError, APIStatusError, OpenAIError, RateLimitError
+except Exception:  # pragma: no cover
+    APIConnectionError = Exception  # type: ignore[assignment,misc]
+    APIStatusError = Exception  # type: ignore[assignment,misc]
+    OpenAIError = Exception  # type: ignore[assignment,misc]
+    RateLimitError = Exception  # type: ignore[assignment,misc]
+
 logger = logging.getLogger("rag.observability")
 
 # Tipos de excepción → "kind" acotado. Se recorre el MRO para capturar
@@ -40,6 +48,10 @@ _KIND_FOR_KLASS: dict[type, str] = {
     KeyError: "lookup",
     IndexError: "lookup",
     json.JSONDecodeError: "parsing",
+    OpenAIError: "llm",
+    RateLimitError: "network",
+    APIConnectionError: "network",
+    APIStatusError: "network",
 }
 try:  # pragma: no cover - requests opcional
     import requests
@@ -430,6 +442,115 @@ def track_op(component: str, op: str, *, log: bool = False) -> Callable:
                         exc_info=exc.__traceback__,
                     )
                 raise
+
+        return wrapper
+
+    return decorator
+
+
+# ---------------------------------------------------------------------------
+# Métricas de negocio (tokens, coste estimado, circuit breaker, degradación)
+# ---------------------------------------------------------------------------
+
+CIRCUIT_BREAKER_STATE = Counter(
+    "rag_circuit_breaker_state_total",
+    "Transiciones de estado del circuit breaker del LLM (state: closed|open|half_open).",
+    ("component", "state"),
+)
+
+TOKENS_TOTAL = Counter(
+    "rag_llm_tokens_total",
+    "Tokens consumidos en el LLM (direction: prompt|completion, component: generation|judge|agentic|embeddings).",
+    ("component", "direction"),
+)
+
+ESTIMATED_COST_USD = Counter(
+    "rag_llm_estimated_cost_usd_total",
+    "Coste estimado en USD de llamadas al LLM (componente, moneda: USD).",
+    ("component",),
+)
+
+DEGRADED_RESPONSES = Counter(
+    "rag_degraded_responses_total",
+    "Respuestas generadas en modo degradado (límite de pasos alcanzado, HITL pendiente, o sin evidencia).",
+    ("component", "reason"),
+)
+
+CACHE_HITS = Counter(
+    "rag_cache_hits_total",
+    "Aciertos de caché por capa (layer: retrieval|generation).",
+    ("layer",),
+)
+
+CACHE_MISSES = Counter(
+    "rag_cache_misses_total",
+    "Fallas de caché por capa (layer: retrieval|generation).",
+    ("layer",),
+)
+
+
+def record_circuit_breaker(component: str, state: str) -> None:
+    """Registra una transición de estado del circuit breaker."""
+    CIRCUIT_BREAKER_STATE.labels(component=component, state=state).inc()
+
+
+def record_tokens(component: str, direction: str, count: int) -> None:
+    """Registra tokens consumidos por el LLM."""
+    TOKENS_TOTAL.labels(component=component, direction=direction).inc(count)
+
+
+def record_estimated_cost(component: str, usd: float) -> None:
+    """Registra coste estimado en USD de una llamada al LLM."""
+    ESTIMATED_COST_USD.labels(component=component).inc(usd)
+
+
+def record_degraded(component: str, reason: str) -> None:
+    """Registra una respuesta generada en modo degradado."""
+    DEGRADED_RESPONSES.labels(component=component, reason=reason).inc()
+
+
+def record_cache_hit(layer: str) -> None:
+    """Registra un acierto de caché."""
+    CACHE_HITS.labels(layer=layer).inc()
+
+
+def record_cache_miss(layer: str) -> None:
+    """Registra una falla de caché."""
+    CACHE_MISSES.labels(layer=layer).inc()
+
+
+def track_llm_call(component: str) -> Callable:
+    """Decorador para instrumentar llamadas al LLM con métricas de tokens y coste.
+
+    La función decorada debe devolver un dict con claves opcionales:
+    ``prompt_tokens``, ``completion_tokens`` y ``estimated_cost_usd``.
+    """
+
+    def decorator(fn: Callable) -> Callable:
+        @wraps(fn)
+        def wrapper(*args: object, **kwargs: object) -> object:
+            start = perf_counter()
+            try:
+                result = fn(*args, **kwargs)
+            except Exception as exc:
+                kind = _error_kind(exc)
+                LLM_CALLS.labels(component=component, status="error").inc()
+                LLM_LATENCY.labels(component=component).observe(perf_counter() - start)
+                ERRORS.labels(component=component, op="llm_call", kind=kind).inc()
+                raise
+            LLM_CALLS.labels(component=component, status="ok").inc()
+            LLM_LATENCY.labels(component=component).observe(perf_counter() - start)
+            if isinstance(result, dict):
+                prompt_tokens = result.get("prompt_tokens", 0)
+                completion_tokens = result.get("completion_tokens", 0)
+                if prompt_tokens:
+                    record_tokens(component, "prompt", int(prompt_tokens))
+                if completion_tokens:
+                    record_tokens(component, "completion", int(completion_tokens))
+                cost = result.get("estimated_cost_usd")
+                if cost is not None:
+                    record_estimated_cost(component, float(cost))
+            return result
 
         return wrapper
 

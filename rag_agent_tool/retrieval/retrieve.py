@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-from datetime import UTC
+from datetime import UTC, datetime, timedelta
 from time import perf_counter
 from typing import Any
 
@@ -20,47 +20,63 @@ from rag_agent_tool.utils.llm import chat_completion, embed_texts
 logger = get_logger(__name__)
 
 
-def _cache_key(query: str, top_k: int, source: str | None) -> str:
-    payload = f"{query}|{top_k}|{source or ''}"
-    return "retrieve:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
+class RetrievalCache:
+    """Caché de resultados de recuperación en la tabla ``cache`` con TTL.
+
+    Encapsula toda la lógica de lectura, escritura, expiración e invalidación
+    de entradas de caché para consultas de ``retrieve``.
+    """
+
+    def __init__(self, session) -> None:
+        self.session = session
+        self.settings = get_settings()
+
+    @staticmethod
+    def key_for(query: str, top_k: int, source: str | None) -> str:
+        payload = f"{query}|{top_k}|{source or ''}"
+        return "retrieve:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+    def get(self, key: str) -> list[dict[str, Any]] | None:
+        """Devuelve el valor en caché si existe y no ha expirado; si expiró, lo invalida."""
+        if not self.settings.cache_enabled:
+            return None
+        row = self.session.execute(
+            select(CacheEntry).where(CacheEntry.key == key)
+        ).scalar_one_or_none()
+        if row is None:
+            return None
+        if row.expires_at and row.expires_at < datetime.now(UTC):
+            self.session.execute(delete(CacheEntry).where(CacheEntry.key == key))
+            return None
+        self.session.execute(
+            update(CacheEntry).where(CacheEntry.key == key).values(hits=CacheEntry.hits + 1)
+        )
+        return row.value
+
+    def set(self, key: str, value: list[dict[str, Any]]) -> None:
+        """Guarda o actualiza una entrada de caché con TTL configurada."""
+        if not self.settings.cache_enabled:
+            return
+        expires_at = datetime.now(UTC) + timedelta(seconds=self.settings.cache_ttl_seconds)
+        stmt = (
+            insert(CacheEntry)
+            .values(key=key, value=value, hits=0, expires_at=expires_at)
+            .on_conflict_do_update(
+                constraint="cache_pkey",
+                set_=dict(value=value, expires_at=expires_at),
+            )
+        )
+        self.session.execute(stmt)
 
 
 def _cache_get(session, key: str) -> list[dict[str, Any]] | None:
-    settings = get_settings()
-    if not settings.cache_enabled:
-        return None
-    row = session.execute(
-        select(CacheEntry).where(CacheEntry.key == key)
-    ).scalar_one_or_none()
-    if row is None:
-        return None
-    from datetime import datetime
-
-    if row.expires_at and row.expires_at < datetime.now(UTC):
-        session.execute(delete(CacheEntry).where(CacheEntry.key == key))
-        return None
-    session.execute(
-        update(CacheEntry).where(CacheEntry.key == key).values(hits=CacheEntry.hits + 1)
-    )
-    return row.value
+    """Wrapper de compatibilidad: lee de la caché usando RetrievalCache."""
+    return RetrievalCache(session).get(key)
 
 
 def _cache_set(session, key: str, value: list[dict[str, Any]]) -> None:
-    settings = get_settings()
-    if not settings.cache_enabled:
-        return
-    from datetime import datetime, timedelta
-
-    expires_at = datetime.now(UTC) + timedelta(seconds=settings.cache_ttl_seconds)
-    stmt = (
-        insert(CacheEntry)
-        .values(key=key, value=value, hits=0, expires_at=expires_at)
-        .on_conflict_do_update(
-            constraint="cache_pkey",
-            set_=dict(value=value, expires_at=expires_at),
-        )
-    )
-    session.execute(stmt)
+    """Wrapper de compatibilidad: escribe en la caché usando RetrievalCache."""
+    RetrievalCache(session).set(key, value)
 
 
 def retrieve(
@@ -71,13 +87,26 @@ def retrieve(
     collection: str | None = None,
     use_cache: bool = True,
 ) -> list[dict[str, Any]]:
+    """Recupera los ``top_k`` chunks más similares a ``query`` por cosine distance.
+
+    Args:
+        query: Texto de la consulta.
+        top_k: Número máximo de fragmentos (usa RAG_DEFAULT_TOP_K si se omite).
+        source: Filtra resultados por fuente concreta.
+        collection: Colección lógica (usa RAG_COLLECTION_NAME si se omite).
+        use_cache: Si se consulta y escribe la caché de recuperación.
+
+    Returns:
+        Lista de fragmentos con ``id``, ``source``, ``content``, ``score`` y ``metadata``.
+    """
     settings = get_settings()
     coll = collection or settings.collection_name
     k = max(1, min(top_k or settings.default_top_k, settings.max_top_k))
+
     query_embedding = embed_texts([query])[0]
     distance = Chunk.embedding.cosine_distance(query_embedding).label("distance")
 
-    cache_key = _cache_key(query, k, source)
+    cache_key = RetrievalCache.key_for(query, k, source)
     cache_status = "bypass" if not use_cache else "miss"
     start = perf_counter()
     try:
@@ -87,7 +116,9 @@ def retrieve(
                 cached = _cache_get(session, cache_key)
             if cached is not None:
                 cache_status = "hit"
+                obs.record_cache_hit("retrieval")
                 return cached
+        obs.record_cache_miss("retrieval")
 
         init_db()
         with session_scope() as session:
@@ -146,7 +177,7 @@ def semantic_search(
     """Recupera chunks relevantes; si no hay resultados, reformula con LLM y reintenta.
 
     Returns:
-        dict con `found`, `chunks`, `reformulated` (consulta original o reformulada).
+        dict con ``found``, ``chunks``, ``reformulated`` (consulta original o reformulada).
     """
     settings = get_settings()
     coll = collection or settings.collection_name

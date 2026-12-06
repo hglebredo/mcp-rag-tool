@@ -9,11 +9,14 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import PlainTextResponse
+from fastapi.exception_handlers import http_exception_handler
+from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from config.settings import get_settings
 from db import cache_stats, init_db, session_get, session_stats
+from openai import OpenAIError
 from rag_agent_tool import __version__
 from rag_agent_tool.agent import tools
 from rag_agent_tool.agent.agentic import converse, rag_answer_agentic
@@ -69,6 +72,18 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="MCP RAG Tool", version=__version__, lifespan=lifespan)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler_with_metrics(request: Request, exc: StarletteHTTPException):
+    """Registra HTTPException en métricas y devuelve JSON consistente."""
+    obs.ERRORS.labels(
+        component="api",
+        op=request.url.path.strip("/") or "root",
+        kind="http",
+    ).inc()
+    return await http_exception_handler(request, exc)
+
 
 TOOL_FUNCTIONS: dict[str, Callable[..., Any]] = {
     name: getattr(tools, name) for name in tools.TOOL_NAMES
@@ -155,8 +170,17 @@ def _run(fn: Callable[..., Any], **kwargs: Any) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except OpenAIError as exc:
+        obs.ERRORS.labels(component="api", op="llm_call", kind="llm").inc()
+        raise HTTPException(
+            status_code=502, detail=f"Error del proveedor LLM: {exc}"
+        ) from exc
     except (IsADirectoryError, ValueError, TypeError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001 - la API nunca debe devolver 500 crudo
+        obs.ERRORS.labels(component="api", op="unknown", kind="other").inc()
+        api_logger.exception("Error no controlado en endpoint")
+        raise HTTPException(status_code=500, detail="Error interno del servidor") from exc
 
 
 @app.get("/tools")
