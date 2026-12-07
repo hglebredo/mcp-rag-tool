@@ -19,8 +19,21 @@ from rag_agent_tool.utils.llm import chat_completion, embed_texts
 logger = get_logger(__name__)
 
 
-def _cache_key(query: str, top_k: int, source: str | None, *, collection: str | None = None, embedding_model: str | None = None, embedding_dimension: int | None = None) -> str:
-    payload = f"{query}|{top_k}|{source or ''}|{collection or ''}|{embedding_model or ''}|{embedding_dimension or ''}"
+def _cache_key(
+    query: str,
+    top_k: int,
+    source: str | None,
+    *,
+    collection: str | None = None,
+    embedding_model: str | None = None,
+    embedding_dimension: int | None = None,
+    min_score: float | None = None,
+) -> str:
+    """Clave con cada parámetro que cambia el resultado de ``retrieve``."""
+    payload = (
+        f"{query}|{top_k}|{source or ''}|{collection or ''}|"
+        f"{embedding_model or ''}|{embedding_dimension or ''}|{min_score or 0.0}"
+    )
     return "retrieve:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
@@ -80,7 +93,16 @@ def retrieve(
     query_embedding = embed_texts([query])[0]
     distance = Chunk.embedding.cosine_distance(query_embedding).label("distance")
 
-    cache_key = _cache_key(query, k, source, collection=coll, embedding_model=settings.embedding_model, embedding_dimension=settings.embedding_dim)
+    cache_key = _cache_key(
+        query,
+        k,
+        source,
+        collection=coll,
+        embedding_model=settings.embedding_model,
+        # La dimensión real del vector evita reutilizar caché tras cambiar de modelo.
+        embedding_dimension=len(query_embedding),
+        min_score=settings.min_score,
+    )
     cache_status = "bypass" if not use_cache else "miss"
     start = perf_counter()
     try:

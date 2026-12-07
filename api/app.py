@@ -4,17 +4,17 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import time
+from collections import deque
 from pathlib import Path
 from typing import Any, Callable
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
 from config.settings import get_settings
-from db import cache_stats, init_db, session_get, session_stats
+from db import cache_purge, cache_stats, session_get, session_stats
 from rag_agent_tool import __version__
 from rag_agent_tool.agent import tools
 from rag_agent_tool.agent.agentic import converse, rag_answer_agentic
@@ -169,7 +169,7 @@ def health() -> dict[str, Any]:
 
 
 @app.get("/logs")
-def logs(lines: int = 100) -> dict[str, Any]:
+def logs(lines: int = Query(default=100, ge=1, le=1000)) -> dict[str, Any]:
     """Devuelve las últimas N líneas del archivo de log (si existe).
 
     Útil para diagnóstico rápido sin acceder al contenedor directamente.
@@ -185,31 +185,9 @@ def logs(lines: int = 100) -> dict[str, Any]:
     if not path.exists():
         return {"file": log_file, "lines": [], "count": 0}
 
-    # Lee las últimas `lines` líneas sin cargar todo el archivo en memoria.
-    lines_to_return: list[str] = []
+    # deque(maxlen=...) itera el archivo en streaming y conserva solo el final.
     with path.open("r", encoding="utf-8", errors="replace") as f:
-        # Búsqueda desde el final: lee bloques y acumula líneas.
-        f.seek(0, os.SEEK_END)
-        file_size = f.tell()
-        block_size = 4096
-        data = ""
-        ptr = file_size
-
-        while ptr > 0 and len(lines_to_return) <= lines:
-            read_size = min(block_size, ptr)
-            ptr -= read_size
-            f.seek(ptr)
-            block = f.read(read_size)
-            data = block + data
-            found = data.split("\n")
-            # El primer fragmento puede estar incompleto, lo dejamos para la próxima lectura.
-            if ptr > 0:
-                lines_to_return = found[:-1]
-            else:
-                lines_to_return = found
-            lines_to_return = [l for l in lines_to_return if l]
-
-        lines_to_return = lines_to_return[-lines:]
+        lines_to_return = list(deque(f, maxlen=lines))
 
     parsed: list[Any] = []
     for line in lines_to_return:
@@ -241,6 +219,14 @@ def cache_stats_endpoint() -> dict[str, Any]:
     stats["enabled"] = get_settings().cache_enabled
     stats["ttl_seconds"] = get_settings().cache_ttl_seconds
     return stats
+
+
+@app.delete("/cache")
+def cache_purge_endpoint(
+    prefix: str | None = Query(default=None, max_length=64),
+) -> dict[str, Any]:
+    """Purga la caché completa o las claves con ``prefix``."""
+    return {"deleted": cache_purge(prefix), "prefix": prefix}
 
 
 @app.get("/sessions")

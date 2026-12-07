@@ -18,7 +18,9 @@ CHUNKS = [
 
 def test_answer_extracts_cited_sources(monkeypatch):
     monkeypatch.setattr(gen_mod, "retrieve", lambda *a, **k: list(CHUNKS))
-    monkeypatch.setattr(gen_mod, "chat_completion", lambda messages: "Usa stdio [1].")
+    monkeypatch.setattr(
+        gen_mod, "chat_completion", lambda messages, **kwargs: "Usa stdio [1]."
+    )
     gen = Generator()
     monkeypatch.setattr(gen, "_cache_get", lambda key: None)
     monkeypatch.setattr(gen, "_cache_set", lambda key, value: None)
@@ -33,7 +35,7 @@ def test_answer_extracts_cited_sources(monkeypatch):
 def test_answer_without_context_does_not_call_llm(monkeypatch):
     monkeypatch.setattr(gen_mod, "retrieve", lambda *a, **k: [])
 
-    def _fail(messages):  # pragma: no cover - debe no invocarse
+    def _fail(messages, **kwargs):  # pragma: no cover - debe no invocarse
         raise AssertionError("LLM no debe llamarse sin contexto")
 
     monkeypatch.setattr(gen_mod, "chat_completion", _fail)

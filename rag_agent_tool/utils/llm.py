@@ -52,7 +52,13 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
     return embeddings
 
 
-def chat_completion(messages: list[dict[str, str]], *, model: str | None = None) -> str:
+def chat_completion(
+    messages: list[dict[str, str]],
+    *,
+    model: str | None = None,
+    temperature: float | None = None,
+) -> str:
+    """Completa un chat; ``temperature`` anula ``RAG_LLM_TEMPERATURE`` si se indica."""
     settings = get_settings()
     client = get_llm_client()
 
@@ -60,7 +66,9 @@ def chat_completion(messages: list[dict[str, str]], *, model: str | None = None)
         resp = client.chat.completions.create(
             model=model or settings.llm_model,
             messages=messages,
-            temperature=settings.llm_temperature,
+            temperature=(
+                settings.llm_temperature if temperature is None else temperature
+            ),
             max_tokens=settings.llm_max_tokens,
         )
         content = resp.choices[0].message.content

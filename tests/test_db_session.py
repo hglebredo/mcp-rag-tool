@@ -55,6 +55,47 @@ def _patch(monkeypatch, session):
     return session
 
 
+class _Result:
+    def __init__(self, rowcount=0):
+        self.rowcount = rowcount
+
+
+class _DeleteSession(FakeSession):
+    def __init__(self):
+        super().__init__()
+        self.rowcount = 0
+
+    def execute(self, statement):
+        self.statements.append(statement)
+        self.rowcount = 2
+        return _Result(2)
+
+
+def test_cache_purge_deletes_all(monkeypatch):
+    session = _patch(monkeypatch, _DeleteSession())
+
+    deleted = db_session.cache_purge()
+
+    assert deleted == 2
+    compiled = str(session.statements[0].compile(dialect=postgresql.dialect()))
+    assert "DELETE FROM cache" in compiled
+
+
+def test_cache_purge_with_prefix_filters(monkeypatch):
+    session = _patch(monkeypatch, _DeleteSession())
+
+    deleted = db_session.cache_purge(prefix="gen:")
+
+    assert deleted == 2
+    stmt = session.statements[0]
+    where = stmt.whereclause
+    assert where is not None
+    compiled_where = str(where.compile(dialect=postgresql.dialect()))
+    assert "LIKE" in compiled_where
+    params = where.compile(dialect=postgresql.dialect()).params
+    assert any("gen:" in str(v) for v in params.values())
+
+
 def test_session_set_upserts_state(monkeypatch):
     session = _patch(monkeypatch, FakeSession())
 

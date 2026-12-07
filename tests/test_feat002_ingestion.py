@@ -273,6 +273,30 @@ def test_scrape_bfs_limits_domain_and_depth(tmp_path, monkeypatch, settings_env)
     assert len(saved) == 3
 
 
+def test_scrape_does_not_overwrite_pages_between_runs(
+    tmp_path, monkeypatch, settings_env
+):
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, html=f"<p>Página {request.url.path}</p>")
+
+    monkeypatch.setattr(
+        "rag_agent_tool.ingestion.scraping.crawler._make_client",
+        _fake_client(handler),
+    )
+    save_dir = tmp_path / "scraped"
+    settings_env(
+        RAG_ALLOW_SCRAPING="true",
+        RAG_SCRAPING_MAX_DEPTH="0",
+        RAG_SCRAPING_MAX_PAGES="1",
+        RAG_SCRAPING_DIR=str(save_dir),
+    )
+
+    scrape("https://a.example/", save=True)
+    scrape("https://b.example/", save=True)
+
+    assert len(list(save_dir.iterdir())) == 2
+
+
 def test_scrape_respects_disabled_flag(settings_env):
     settings_env(RAG_ALLOW_SCRAPING="false")
     result = scrape("https://example.com/")

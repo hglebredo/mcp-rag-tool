@@ -82,6 +82,8 @@ Estado del sistema: versión, transporte, tools registradas, conexión a la BD (
 | `/metrics` | GET | métricas Prometheus (`text/plain; version=0.0.4`); desactivable con `RAG_METRICS_ENABLED=false` |
 | `/sources` | GET | formatos soportados, directorio de fuentes y flags web/scraping |
 | `/cache/stats` | GET | estadísticas de caché (entries, total_hits, enabled, ttl_seconds) |
+| `/cache` | DELETE | purga la caché completa o las claves con prefijo (`retrieve:`, `gen:`) |
+| `/logs` | GET | últimas N líneas del archivo de log (`lines`, 1-1000) |
 | `/sessions` | GET | estadísticas globales o turnos de una `session_id` |
 | `/tools/{name}/invoke` | POST | ejecuta una tool MCP con `{"arguments": {...}}` |
 | `/ingest` | POST | `{"source": "..."}`: indexa una fuente o directorio |

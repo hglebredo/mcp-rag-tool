@@ -45,7 +45,7 @@ def test_generator_is_singleton():
 def test_generator_answer_cites_sources(monkeypatch):
     calls = {"n": 0}
 
-    def fake_chat(messages):
+    def fake_chat(messages, **kwargs):
         calls["n"] += 1
         return "Usa stdio [1] y JSON-RPC [2]."
 
@@ -71,7 +71,7 @@ def test_generator_answer_cites_sources(monkeypatch):
 def test_generator_no_evidence_returns_message(monkeypatch):
     called = {"n": 0}
 
-    def _fail(messages):
+    def _fail(messages, **kwargs):
         called["n"] += 1
         raise AssertionError("LLM no debe llamarse sin evidencia")
 
@@ -102,7 +102,7 @@ def test_generator_cache_hit_returns_cached(monkeypatch):
 
     called = {"n": 0}
 
-    def _fail(messages):
+    def _fail(messages, **kwargs):
         called["n"] += 1
         raise AssertionError("LLM no debe llamarse con caché hit")
 
@@ -121,7 +121,7 @@ def test_generator_cache_hit_returns_cached(monkeypatch):
 def test_generator_cache_miss_stores_and_returns(monkeypatch):
     stored = {}
 
-    def fake_chat(messages):
+    def fake_chat(messages, **kwargs):
         return "Respuesta nueva [1]."
 
     monkeypatch.setattr(gen_mod, "chat_completion", fake_chat)
@@ -151,7 +151,7 @@ def test_generator_retrieves_when_chunks_omitted(monkeypatch):
 
     monkeypatch.setattr(gen_mod, "retrieve", fake_retrieve)
 
-    def fake_chat(messages):
+    def fake_chat(messages, **kwargs):
         return "stdio [1]."
 
     monkeypatch.setattr(gen_mod, "chat_completion", fake_chat)
@@ -172,7 +172,7 @@ def test_answer_function_still_works(monkeypatch):
 
     monkeypatch.setattr(gen_mod, "retrieve", lambda *a, **k: list(CHUNKS))
     monkeypatch.setattr(
-        gen_mod, "chat_completion", lambda messages: "Usa stdio [1]."
+        gen_mod, "chat_completion", lambda messages, **kwargs: "Usa stdio [1]."
     )
     gen = Generator()
     monkeypatch.setattr(gen, "_cache_get", lambda key: None)
@@ -180,3 +180,56 @@ def test_answer_function_still_works(monkeypatch):
     result = gen.answer("¿transporte?")
     assert result["answer"] == "Usa stdio [1]."
     assert result["metadata"]["temperature"] == 0
+
+
+def _patch_generator_no_cache(monkeypatch):
+    gen = Generator()
+    monkeypatch.setattr(gen, "_cache_get", lambda key: None)
+    monkeypatch.setattr(gen, "_cache_set", lambda key, value: None)
+    return gen
+
+
+def test_generator_forwards_temperature_to_llm(monkeypatch, settings_env):
+    settings_env(RAG_LLM_TEMPERATURE="0.2")
+    seen: dict = {}
+
+    def fake_chat(messages, **kwargs):
+        seen.update(kwargs)
+        return "ok [1]."
+
+    monkeypatch.setattr(gen_mod, "chat_completion", fake_chat)
+    gen = _patch_generator_no_cache(monkeypatch)
+
+    result = gen.answer("¿transporte?", chunks=CHUNKS, temperature=0.7)
+
+    assert seen["temperature"] == 0.7
+    assert result["temperature"] == 0.7
+    assert result["metadata"]["temperature"] == 0.7
+
+
+def test_generator_uses_settings_temperature_when_omitted(monkeypatch, settings_env):
+    settings_env(RAG_LLM_TEMPERATURE="0.2")
+    seen: dict = {}
+
+    def fake_chat(messages, **kwargs):
+        seen.update(kwargs)
+        return "ok [1]."
+
+    monkeypatch.setattr(gen_mod, "chat_completion", fake_chat)
+    gen = _patch_generator_no_cache(monkeypatch)
+
+    result = gen.answer("¿transporte?", chunks=CHUNKS)
+
+    assert seen["temperature"] == 0.2
+    assert result["temperature"] == 0.2
+
+
+def test_gen_cache_key_includes_model_temperature_and_max_tokens():
+    from rag_agent_tool.generation.generation import _gen_cache_key
+
+    base = {"temperature": 0.0, "model": "m1", "max_tokens": 1024}
+    key = _gen_cache_key("q", CHUNKS, **base)
+
+    assert _gen_cache_key("q", CHUNKS, **{**base, "temperature": 0.5}) != key
+    assert _gen_cache_key("q", CHUNKS, **{**base, "model": "m2"}) != key
+    assert _gen_cache_key("q", CHUNKS, **{**base, "max_tokens": 512}) != key

@@ -16,13 +16,13 @@ import hashlib
 import re
 from typing import Any
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 
 from config.settings import get_settings
 from db.models import CacheEntry
 from db.session import init_db, session_scope
-from rag_agent_tool.generation.prompt import build_context, build_messages
+from rag_agent_tool.generation.prompt import build_messages
 from rag_agent_tool.observability.logging import get_logger
 from rag_agent_tool.retrieval.retrieve import retrieve
 from rag_agent_tool.utils.llm import chat_completion
@@ -33,9 +33,15 @@ _NO_EVIDENCE = "No encontré información suficiente en las fuentes para respond
 
 
 def _gen_cache_key(
-    question: str, chunks: list[dict[str, Any]], temperature: float
+    question: str,
+    chunks: list[dict[str, Any]],
+    *,
+    temperature: float,
+    model: str,
+    max_tokens: int,
 ) -> str:
-    payload = f"{question}|{temperature}|" + "|".join(
+    """Clave que incluye todo lo que altera la respuesta del LLM."""
+    payload = f"{question}|{temperature}|{model}|{max_tokens}|" + "|".join(
         c.get("content", "") for c in chunks
     )
     return "gen:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
@@ -101,18 +107,23 @@ class Generator:
         question: str,
         *,
         chunks: list[dict[str, Any]] | None = None,
-        temperature: float = 0.0,
+        temperature: float | None = None,
         top_k: int | None = None,
         source: str | None = None,
         use_cache: bool = True,
     ) -> dict[str, Any]:
         """Responde ``question`` basándose en ``chunks`` (o recuperándolos).
 
+        ``temperature=None`` usa ``RAG_LLM_TEMPERATURE``; el valor efectivo se
+        propaga al LLM y forma parte de la clave de caché.
+
         Returns:
             dict con `question`, `answer`, `sources`, `context_chunks`,
             `model`, `cached` y `temperature`.
         """
         settings = get_settings()
+        if temperature is None:
+            temperature = settings.llm_temperature
         if chunks is None:
             chunks = retrieve(question, top_k=top_k, source=source)
 
@@ -127,7 +138,13 @@ class Generator:
                 "temperature": temperature,
             }
 
-        cache_key = _gen_cache_key(question, chunks, temperature)
+        cache_key = _gen_cache_key(
+            question,
+            chunks,
+            temperature=temperature,
+            model=settings.llm_model,
+            max_tokens=settings.llm_max_tokens,
+        )
         if use_cache:
             cached = self._cache_get(cache_key)
             if cached is not None:
@@ -135,7 +152,9 @@ class Generator:
                 cached["cached"] = True
                 return cached
 
-        text = chat_completion(build_messages(question, chunks))
+        text = chat_completion(
+            build_messages(question, chunks), temperature=temperature
+        )
         used_indices = sorted({int(n) for n in _CITATION.findall(text)})
         used_indices = [i for i in used_indices if 1 <= i <= len(chunks)]
         sources = [

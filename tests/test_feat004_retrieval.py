@@ -267,6 +267,36 @@ def test_rerank_disabled_returns_retrieve_order(monkeypatch):
     assert [c["id"] for c in result] == [1, 2]
 
 
+def test_cache_key_changes_with_min_score():
+    from rag_agent_tool.retrieval.retrieve import _cache_key
+
+    base = {
+        "collection": "c",
+        "embedding_model": "m",
+        "embedding_dimension": 2,
+        "min_score": 0.0,
+    }
+    key = _cache_key("q", 5, None, **base)
+    assert _cache_key("q", 5, None, **{**base, "min_score": 0.5}) != key
+
+
+def test_retrieve_cache_key_uses_real_embedding_dimension(monkeypatch):
+    captured: dict = {}
+
+    def fake_key(query, top_k, source, **kwargs):
+        captured.update(kwargs)
+        return "key"
+
+    monkeypatch.setattr(retrieval_mod, "_cache_key", fake_key)
+    session = FakeSession([FakeChunk(1, "a.txt", "contenido A")])
+    _patch(monkeypatch, session, embeddings=[[0.1, 0.2, 0.3]])
+
+    retrieve("consulta", use_cache=False)
+
+    assert captured["embedding_dimension"] == 3
+    assert captured["min_score"] == 0.0
+
+
 def test_rerank_enabled_filters_and_reorders(monkeypatch, settings_env):
     settings_env(RAG_RERANK_ENABLED="true", RAG_RERANK_THRESHOLD="0.5")
     session = FakeSession(

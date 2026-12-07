@@ -5,7 +5,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from typing import Any, Iterator
 
-from sqlalchemy import create_engine, func, select, text
+from sqlalchemy import create_engine, delete, func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -81,6 +81,21 @@ def cache_stats() -> dict[str, Any]:
             select(func.coalesce(func.sum(CacheEntry.hits), 0))
         ).scalar_one()
     return {"entries": int(total or 0), "total_hits": int(hits or 0)}
+
+
+def cache_purge(prefix: str | None = None) -> int:
+    """Borra la caché completa o solo las claves con ``prefix``.
+
+    Returns:
+        Número de filas eliminadas.
+    """
+    init_db()
+    with session_scope() as session:
+        stmt = delete(CacheEntry)
+        if prefix:
+            stmt = stmt.where(CacheEntry.key.like(f"{prefix}%"))
+        result = session.execute(stmt)
+    return int(result.rowcount or 0)
 
 
 def session_set(session_id: str, turns: list[dict[str, Any]]) -> None:

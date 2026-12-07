@@ -15,7 +15,7 @@ El sistema expone siete herramientas: `rag_retrieve`, `rag_rerank`, `rag_answer`
 - Ingesta idempotente: reemplaza chunks y limpia la caché.
 - API REST con `POST /ingest`, `POST /scrape`, `GET /tools`, `GET /status`,
   `GET /health`, `GET /metrics`, `GET /sources`, `GET /cache/stats`,
-  `GET /sessions`, `POST /evaluate`, `POST /retrieve`, `POST /answer`,
+  `GET /sessions`, `DELETE /cache` (purga), `POST /evaluate`, `POST /retrieve`, `POST /answer`,
   `POST /answer/resume` y `POST /tools/{name}/invoke`.
 - Reintentos con backoff ante errores transitorios (429/5xx/timeouts) en
   llamadas al LLM y de embeddings, con configuración
