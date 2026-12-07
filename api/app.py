@@ -9,11 +9,12 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
 from config.settings import get_settings
+from db import cache_stats, init_db, session_get, session_stats
 from rag_agent_tool import __version__
 from rag_agent_tool.agent import tools
 from rag_agent_tool.agent.agentic import converse, rag_answer_agentic
@@ -161,6 +162,12 @@ def sources() -> dict[str, Any]:
     }
 
 
+@app.get("/health")
+def health() -> dict[str, Any]:
+    """Estado del sistema (usado para healthchecks de orquestadores)."""
+    return tools.rag_status()
+
+
 @app.get("/logs")
 def logs(lines: int = 100) -> dict[str, Any]:
     """Devuelve las últimas N líneas del archivo de log (si existe).
@@ -219,6 +226,38 @@ def logs(lines: int = 100) -> dict[str, Any]:
         "lines": parsed,
         "count": len(parsed),
     }
+
+
+class SessionRequest(BaseModel):
+    """Obtiene una sesión persistente o estadísticas globales."""
+
+    session_id: str | None = None
+
+
+@app.get("/cache/stats")
+def cache_stats_endpoint() -> dict[str, Any]:
+    """Estadísticas de la caché de BD (entries, total_hits, enabled, ttl_seconds)."""
+    stats = cache_stats()
+    stats["enabled"] = get_settings().cache_enabled
+    stats["ttl_seconds"] = get_settings().cache_ttl_seconds
+    return stats
+
+
+@app.get("/sessions")
+def sessions_list(request: SessionRequest = Depends()):
+    """Estadísticas de sesiones persistentes.
+
+    Con ``session_id`` devuelve el historial de esa sesión; sin él,
+    estadísticas globales.
+    """
+    if request.session_id:
+        turns = session_get(request.session_id)
+        return {
+            "session_id": request.session_id,
+            "active": turns is not None,
+            "turns": turns or [],
+        }
+    return session_stats()
 
 
 @app.post("/ingest")

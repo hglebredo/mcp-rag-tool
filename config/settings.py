@@ -101,6 +101,9 @@ class Settings(BaseSettings):
     agentic_max_steps: int = Field(default=2, validation_alias="RAG_AGENTIC_MAX_STEPS")
     agentic_hitl: bool = Field(default=False, validation_alias="RAG_AGENTIC_HITL")
     session_enabled: bool = Field(default=False, validation_alias="RAG_SESSION_ENABLED")
+    session_max_turns: int = Field(
+        default=50, validation_alias="RAG_SESSION_MAX_TURNS"
+    )
 
     # Resiliencia y observabilidad
     request_timeout_seconds: float = Field(

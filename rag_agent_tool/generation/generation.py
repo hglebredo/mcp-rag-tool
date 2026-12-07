@@ -155,6 +155,10 @@ class Generator:
             "model": settings.llm_model,
             "cached": False,
             "temperature": temperature,
+            "metadata": {
+                "model": settings.llm_model,
+                "temperature": temperature,
+            },
         }
 
         if use_cache:

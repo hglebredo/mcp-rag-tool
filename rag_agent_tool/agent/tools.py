@@ -70,9 +70,19 @@ def rag_answer(
     Returns:
         `answer`, `sources` citadas y `metadata` con modelo, temperatura y chunks.
     """
-    result = Generator().answer(question, top_k=top_k, source=source)
+    result = answer(question, top_k=top_k, source=source)
     result["session_id"] = session_id
     return result
+
+
+def answer(
+    question: str,
+    *,
+    top_k: TopK = None,
+    source: str | None = None,
+) -> dict[str, Any]:
+    """Seam de generación: tests y API pueden sustituirlo sin tocar la tool."""
+    return Generator().answer(question, top_k=top_k, source=source)
 
 
 @track_tool("rag_converse")
