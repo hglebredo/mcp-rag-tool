@@ -167,13 +167,16 @@ def test_generator_retrieves_when_chunks_omitted(monkeypatch):
 
 
 def test_answer_function_still_works(monkeypatch):
-    """Retrocompatibilidad: generator.answer (función de generator.py) sigue."""
-    from rag_agent_tool.generation import generator as gen_mod_func
+    """Retrocompatibilidad: Generator.answer (antes generator.answer) sigue."""
+    from rag_agent_tool.generation import generation as gen_mod
 
-    monkeypatch.setattr(gen_mod_func, "retrieve", lambda *a, **k: list(CHUNKS))
+    monkeypatch.setattr(gen_mod, "retrieve", lambda *a, **k: list(CHUNKS))
     monkeypatch.setattr(
-        gen_mod_func, "chat_completion", lambda messages: "Usa stdio [1]."
+        gen_mod, "chat_completion", lambda messages: "Usa stdio [1]."
     )
-    result = gen_mod_func.answer("¿transporte?")
+    gen = Generator()
+    monkeypatch.setattr(gen, "_cache_get", lambda key: None)
+    monkeypatch.setattr(gen, "_cache_set", lambda key, value: None)
+    result = gen.answer("¿transporte?")
     assert result["answer"] == "Usa stdio [1]."
     assert result["metadata"]["temperature"] == 0

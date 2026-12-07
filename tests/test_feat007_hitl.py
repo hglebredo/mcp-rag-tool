@@ -152,13 +152,35 @@ def test_resume_edited_chunks_uses_edit():
 def test_pending_serializable_roundtrip():
     from rag_agent_tool.agent.hitl import PendingApproval
 
-    result = pause()
+    result = pause(session_id="s1")
     state = result["pending"]
     restored = PendingApproval.from_dict(state)
     assert restored.action.value == "answer"
+    assert restored.session_id == "s1"
     assert restored.question == "¿transporte?"
     data = restored.to_dict()
     assert data["action"] == "answer"
+    assert data["session_id"] == "s1"
+
+
+def test_resume_persists_turns_when_session_enabled(monkeypatch, settings_env):
+    settings_env(RAG_SESSION_ENABLED="true")
+    result = pause(session_id="s1")
+    saved: dict = {}
+    monkeypatch.setattr(
+        "rag_agent_tool.agent.agentic._session_set",
+        lambda session_id, turns: saved.update(
+            session_id=session_id, turns=turns
+        ),
+    )
+
+    resume_agentic(result["pending"], HumanDecision(approved=True), answer_fn=fake_answer)
+
+    assert saved["session_id"] == "s1"
+    assert saved["turns"] == [
+        {"role": "user", "content": "¿transporte?"},
+        {"role": "assistant", "content": "El transporte es stdio."},
+    ]
 
 
 def test_hitl_via_settings(monkeypatch):

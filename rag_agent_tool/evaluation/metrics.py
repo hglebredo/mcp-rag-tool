@@ -96,11 +96,16 @@ List each unsupported statement. If there are none, return an empty list."""
 
 
 def _context_texts(contexts: Sequence[str | dict[str, Any]]) -> list[str]:
-    """Normaliza chunks (dict) o textos a una lista de strings."""
+    """Normaliza chunks (dict) o textos a una lista de strings.
+
+    Soporta diccionarios con clave ``content`` (el formato que devuelve
+    ``retrieve()``) y ``text`` como alias para compatibilidad con evaluaciones
+    previas.
+    """
     texts: list[str] = []
     for ctx in contexts:
         if isinstance(ctx, dict):
-            texts.append(str(ctx.get("text", "")))
+            texts.append(str(ctx.get("content") or ctx.get("text") or ""))
         else:
             texts.append(str(ctx))
     return texts
