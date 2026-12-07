@@ -61,6 +61,9 @@ class Settings(BaseSettings):
     cache_enabled: bool = Field(default=True, validation_alias="RAG_CACHE_ENABLED")
     cache_ttl_seconds: int = Field(default=300, validation_alias="RAG_CACHE_TTL_SECONDS")
     min_score: float = Field(default=0.0, validation_alias="RAG_MIN_SCORE")
+    max_context_tokens: int = Field(
+        default=3000, validation_alias="RAG_MAX_CONTEXT_TOKENS"
+    )
 
     # Reranking opcional
     rerank_enabled: bool = Field(default=False, validation_alias="RAG_RERANK_ENABLED")
@@ -117,6 +120,14 @@ class Settings(BaseSettings):
         default="json", validation_alias="RAG_LOG_FORMAT"
     )
     log_level: str = Field(default="INFO", validation_alias="RAG_LOG_LEVEL")
+    log_async: bool = Field(default=False, validation_alias="RAG_LOG_ASYNC")
+    log_file: str | None = Field(default=None, validation_alias="RAG_LOG_FILE")
+    log_max_bytes: int = Field(
+        default=10 * 1024 * 1024, validation_alias="RAG_LOG_MAX_BYTES"
+    )
+    log_backup_count: int = Field(
+        default=5, validation_alias="RAG_LOG_BACKUP_COUNT"
+    )
     metrics_enabled: bool = Field(default=True, validation_alias="RAG_METRICS_ENABLED")
 
     # Transporte del servidor MCP

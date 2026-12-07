@@ -13,7 +13,7 @@ from pydantic import Field
 
 from config.settings import get_settings
 from rag_agent_tool import __version__
-from rag_agent_tool.generation.generator import answer
+from rag_agent_tool.generation.generation import Generator
 from rag_agent_tool.ingestion.ingest import reingest
 from rag_agent_tool.observability.metrics import track_tool
 from rag_agent_tool.retrieval.rerank import rerank
@@ -70,7 +70,7 @@ def rag_answer(
     Returns:
         `answer`, `sources` citadas y `metadata` con modelo, temperatura y chunks.
     """
-    result = answer(question, top_k=top_k, source=source)
+    result = Generator().answer(question, top_k=top_k, source=source)
     result["session_id"] = session_id
     return result
 

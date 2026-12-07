@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import logging
+import os
 import time
+from pathlib import Path
 from typing import Any, Callable
 
 from fastapi import FastAPI, HTTPException, Request
@@ -22,14 +25,21 @@ from rag_agent_tool.observability import (
     render_metrics,
     reset_request_id,
     set_request_id,
-    setup_logging,
+    setup_async_logging,
 )
 from rag_agent_tool.observability import metrics as obs
 from rag_agent_tool.retrieval.retrieve import retrieve
 from rag_agent_tool.retrieval.rerank import rerank
 from rag_agent_tool.server import create_server
 
-setup_logging()
+settings = get_settings()
+setup_async_logging(
+    level=getattr(logging, settings.log_level.upper(), logging.INFO),
+    log_file=settings.log_file,
+    max_bytes=settings.log_max_bytes,
+    backup_count=settings.log_backup_count,
+    json_format=(settings.log_format.lower() == "json"),
+)
 api_logger = logging.getLogger("rag.api")
 
 app = FastAPI(title="MCP RAG Tool", version=__version__)
@@ -148,6 +158,66 @@ def sources() -> dict[str, Any]:
         "supported_formats": sorted(SUPPORTED_EXTENSIONS),
         "sources_dir": get_settings().sources_dir,
         "web_enabled": get_settings().allow_web,
+    }
+
+
+@app.get("/logs")
+def logs(lines: int = 100) -> dict[str, Any]:
+    """Devuelve las últimas N líneas del archivo de log (si existe).
+
+    Útil para diagnóstico rápido sin acceder al contenedor directamente.
+    Si `RAG_LOG_FILE` no está definido o el archivo no existe, devuelve
+    una lista vacía.
+    """
+    settings = get_settings()
+    log_file = settings.log_file
+    if not log_file:
+        return {"file": None, "lines": [], "count": 0}
+
+    path = Path(log_file)
+    if not path.exists():
+        return {"file": log_file, "lines": [], "count": 0}
+
+    # Lee las últimas `lines` líneas sin cargar todo el archivo en memoria.
+    lines_to_return: list[str] = []
+    with path.open("r", encoding="utf-8", errors="replace") as f:
+        # Búsqueda desde el final: lee bloques y acumula líneas.
+        f.seek(0, os.SEEK_END)
+        file_size = f.tell()
+        block_size = 4096
+        data = ""
+        ptr = file_size
+
+        while ptr > 0 and len(lines_to_return) <= lines:
+            read_size = min(block_size, ptr)
+            ptr -= read_size
+            f.seek(ptr)
+            block = f.read(read_size)
+            data = block + data
+            found = data.split("\n")
+            # El primer fragmento puede estar incompleto, lo dejamos para la próxima lectura.
+            if ptr > 0:
+                lines_to_return = found[:-1]
+            else:
+                lines_to_return = found
+            lines_to_return = [l for l in lines_to_return if l]
+
+        lines_to_return = lines_to_return[-lines:]
+
+    parsed: list[Any] = []
+    for line in lines_to_return:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            parsed.append(json.loads(line))
+        except json.JSONDecodeError:
+            parsed.append({"raw": line})
+
+    return {
+        "file": log_file,
+        "lines": parsed,
+        "count": len(parsed),
     }
 
 
