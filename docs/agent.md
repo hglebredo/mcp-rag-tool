@@ -7,15 +7,13 @@
 - Transporte: `MCP_TRANSPORT` (`stdio` por defecto).
 - Arranque: `python -m rag_agent_tool.server`.
 
-Cada tool se registra desde la función tipada de `rag_agent_tool/agent/tools.py`;
-la API REST (`GET /tools`) enumera ese mismo registro, por lo que nombre,
-descripción y JSON Schema no se duplican.
+Cada tool se registra desde la función tipada de `rag_agent_tool/agent/tools.py`; la API REST (`GET /tools`) enumera ese mismo registro, por lo que nombre, descripción y JSON Schema no se duplican.
 
 ## Tools
 
 ### `rag_retrieve(query, top_k?, source?)`
 
-Recupera fragmentos por similitud coseno.
+Recupera fragmentos por similitud coseno (pgvector), con caché y filtro `min_score`.
 
 ```json
 {
@@ -28,49 +26,91 @@ Recupera fragmentos por similitud coseno.
 
 ### `rag_rerank(query, top_k?, source?)`
 
-Devuelve fragmentos reordenados. La implementación base conserva el orden
-semántico; el reranker externo se añadirá en FEAT004.
+Devuelve fragmentos reordenados. Cuando `RAG_RERANK_ENABLED=false` (por defecto) conserva el orden semántico de `retrieve`. Cuando está activado, puntúa todos los fragmentos en una única llamada batch al LLM (O(1) en lugar de O(n)) y filtra por `RAG_RERANK_THRESHOLD`.
+
+```json
+{
+  "query": "...",
+  "chunks": [
+    {"id": 1, "source": "manual.pdf", "content": "...", "score": 0.91, "metadata": {}}
+  ]
+}
+```
 
 ### `rag_answer(question, top_k?, source?, session_id?)`
 
-Generación determinista (temperatura 0) con prompt anti-alucinación y citas `[n]`.
+Generación determinista (temperatura 0) con prompt anti-alucinación y citas `[n]`. Recupera chunks si no se pasan, y cachea la respuesta con clave `gen:<sha256>`.
 
 ```json
 {
   "question": "¿qué transporte usa el servidor?",
   "answer": "El transporte por defecto es stdio [1].",
   "sources": [{"index": 1, "source": "manual.pdf", "score": 0.91, "chunk_id": 1}],
-  "metadata": {"model": "gpt-4o-mini", "chunks": 1, "temperature": 0},
+  "context_chunks": [...],
+  "model": "gpt-4o-mini",
+  "cached": false,
+  "temperature": 0,
   "session_id": null
 }
 ```
 
 ### `rag_converse(question, top_k?, source?, history?, session_id?)`
 
-Bucle `retrieve → grade → rewrite` si `RAG_AGENTIC_ENABLED=true`; si está
-deshabilitado responde como `rag_answer` y marca `agentic.enabled=false`.
+Si `RAG_AGENTIC_ENABLED=false`, responde como `rag_answer` y marca `agentic.enabled=false`. Si está habilitado, ejecuta el bucle agéntico `retrieve → grade → rewrite → answer` con límite de pasos (`RAG_AGENTIC_MAX_STEPS`) y degradación elegante (`degraded: true` si se alcanza el límite sin respuesta suficiente).
+
+Con `hitl=true` (o `RAG_AGENTIC_HITL=true`) el bucle pausa antes de generar: devuelve `pending_approval: true` y un `PendingApproval` serializable; la respuesta solo se genera tras `resume_agentic(state, decision)` (aprobar / rechazar / editar).
 
 ### `rag_reingest(source?)`
 
-Reindexa una fuente concreta o todas las fuentes de la colección actual. Cada
-reindexación reemplaza los chunks de la fuente y vacía la caché. Si la colección
-está vacía y no se indica `source`, intenta indexar `RAG_SOURCES_DIR`.
+Reindexa una fuente concreta o todas las fuentes de la colección actual. Cada reindexación reemplaza los chunks de la fuente e invalida la caché expirada (no vacía toda la caché). Si la colección está vacía y no se indica `source`, intenta indexar `RAG_SOURCES_DIR`.
 
 ### `rag_scrape(url, max_depth?, max_pages?, save?, ingest?)`
 
-Rastreo BFS con `httpx` + BeautifulSoup, limitado al mismo dominio. Requiere
-`RAG_ALLOW_SCRAPING=true`. El timeout por página es `RAG_SCRAPING_TIMEOUT`.
+Rastreo BFS con `httpx` + BeautifulSoup, limitado al mismo dominio. Requiere `RAG_ALLOW_SCRAPING=true`. El timeout por página es `RAG_SCRAPING_TIMEOUT` y el User-Agent `RAG_SCRAPING_USER_AGENT`. Con `save=true` escribe el texto en `RAG_SCRAPING_DIR`; con `ingest=true` lo indexa.
 
 ### `rag_status()`
 
-Estado del sistema: versión, transporte, tools registradas, conexión a la BD y
-configuración activa. Devuelve `degraded` si la BD no responde.
+Estado del sistema: versión, transporte, tools registradas, conexión a la BD (chunks de la colección) y configuración activa. Devuelve `degraded` si la BD no responde.
 
 ## API REST
 
-- `GET /tools`: nombre, descripción e `input_schema` de cada tool.
-- `GET /status`: mismo resultado que `rag_status`.
-- `POST /tools/{name}/invoke` con `{"arguments": {...}}`: ejecuta la tool.
-- `POST /ingest` con `{"source": "..."}`: indexa una fuente o directorio.
-- `POST /scrape` con `{"url": "...", "max_depth?": 0, "max_pages?": 0,
-  "save?": false, "ingest?": false}`: rastrea e indexa opcionalmente.
+| Endpoint | Método | Descripción |
+|---|---|---|
+| `/tools` | GET | nombre, descripción e `input_schema` de cada tool |
+| `/status` | GET | mismo resultado que `rag_status` |
+| `/health` | GET | healthcheck activo: verifica socket de BD y cliente LLM; 503 si degradado |
+| `/metrics` | GET | métricas Prometheus (`text/plain; version=0.0.4`); desactivable con `RAG_METRICS_ENABLED=false` |
+| `/sources` | GET | formatos soportados, directorio de fuentes y flags web/scraping |
+| `/cache/stats` | GET | estadísticas de caché (entries, total_hits, enabled, ttl_seconds) |
+| `/sessions` | GET | estadísticas globales o turnos de una `session_id` |
+| `/tools/{name}/invoke` | POST | ejecuta una tool MCP con `{"arguments": {...}}` |
+| `/ingest` | POST | `{"source": "..."}`: indexa una fuente o directorio |
+| `/scrape` | POST | `{"url": "...", ...}`: rastrea e indexa opcionalmente |
+| `/retrieve` | POST | `{"query": "...", ...}`: recuperación semántica (opcional `rerank`) |
+| `/answer` | POST | `{"question": "...", ...}`: generación (opcional `agentic`, `hitl`) |
+| `/answer/resume` | POST | `{"pending": {...}, "approved": bool, ...}`: reanuda HITL |
+| `/evaluate` | POST | `{"question": "...", ...}`: pipeline RAG + métricas LLM-as-judge |
+
+## Manejo de errores
+
+- `404` recurso no encontrado (fuente inexistente, tool desconocida).
+- `403` capacidad deshabilitada (`RAG_ALLOW_WEB` / `RAG_ALLOW_SCRAPING`).
+- `422` parámetros o fuente inválidos (`ValueError`, `TypeError`, `IsADirectoryError`).
+- `502` error del proveedor LLM (`OpenAIError`).
+- `500` error interno no controlado, con logging completo (nunca 500 crudo).
+- Todos los errores de la API se registran en `rag_errors_total` (clasificados por `kind`) y devuelven JSON consistente.
+
+## Resiliencia
+
+- Reintentos con backoff exponencial + jitter en llamadas al LLM y embeddings (`RAG_LLM_MAX_RETRIES`, `RAG_RETRY_BACKOFF_SECONDS`).
+- Detección de errores transitorios por tipo de excepción (`RateLimitError`, `APIConnectionError`, `APIStatusError`) y por mensaje (429, 503, timeout…).
+- **Circuit breaker** (`LLMClient`): estados closed / open / half-open; tras `failure_threshold` fallos consecutivos se abre y rechaza llamadas durante `recovery_timeout`; las transiciones se registran en `rag_circuit_breaker_state_total`.
+- Errores inesperados del proveedor se envuelven en `OpenAIError` para que el resto del sistema atrape una sola familia de excepciones.
+
+## Observabilidad
+
+- Logs estructurados en JSON por defecto (estándar para MCP stdio, escritos por **stderr**).
+- `request-id` correlacionado mediante `contextvars`; echo de cabecera `X-Request-ID`.
+- Métricas de negocio: `rag_llm_tokens_total`, `rag_llm_estimated_cost_usd_total`, `rag_degraded_responses_total`, `rag_cache_hits_total`, `rag_cache_misses_total`.
+- Decorador `@track_llm_call(component)` para instrumentar llamadas al LLM con tokens y coste estimado.
+- Helpers `record_tokens`, `record_estimated_cost`, `record_degraded`, `record_cache_hit`, `record_cache_miss`, `record_circuit_breaker`.

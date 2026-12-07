@@ -60,6 +60,9 @@ La salida es JSON con `source`, `collection`, `format`, `chunks` y `status`
 (`ok`, `empty` o `partial`). En modo directorio los errores de una fuente se
 acumulan en `errors` sin abortar el resto del lote.
 
+Cada operación de ingesta se instrumenta con las métricas `rag_ingests_total`
+(`status: ok|empty|error`) y `rag_ingest_duration_seconds`.
+
 ## API REST
 
 ```bash
