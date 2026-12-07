@@ -21,6 +21,7 @@ from rag_agent_tool.observability.metrics import (
     track_tool,
 )
 
+
 # ---------------------------------------------------------------------------
 # Métricas (Counter/Histogram/render_metrics/track_tool)
 # ---------------------------------------------------------------------------
@@ -48,9 +49,7 @@ def test_counter_requires_labels_before_inc():
 
 
 def test_histogram_buckets_are_cumulative():
-    hist = Histogram(
-        "test_latency_seconds", "Histograma de prueba.", buckets=(0.1, 1.0)
-    )
+    hist = Histogram("test_latency_seconds", "Histograma de prueba.", buckets=(0.1, 1.0))
     hist.observe(0.05)
     hist.observe(0.5)
     hist.observe(2.0)  # solo entra en +Inf

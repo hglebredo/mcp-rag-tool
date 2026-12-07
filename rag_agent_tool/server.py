@@ -38,8 +38,7 @@ def create_server() -> MCPServer:
     return server
 
 
-# Instancia idiomática de FastMCP/MCPServer para `mcp dev` y clientes que
-# importan el módulo.
+# Instancia idiomática de FastMCP/MCPServer para `mcp dev` y clientes que importan el módulo.
 mcp = create_server()
 
 

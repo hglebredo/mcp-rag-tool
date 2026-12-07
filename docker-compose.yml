@@ -1,7 +1,6 @@
 # Despliegue rápido: docker compose up --build
 # Requiere: Docker + Docker Compose
 # Variables de entorno: ajusta .env o exporta antes de levantar.
-version: "3.9"
 
 services:
   db:

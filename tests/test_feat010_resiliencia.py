@@ -125,7 +125,9 @@ def test_embed_texts_retries_transient_errors(monkeypatch):
             return SimpleNamespace(data=[SimpleNamespace(embedding=[0.1, 0.2])])
 
     flaky = FlakyEmbeddings()
-    fake_client = SimpleNamespace(embeddings=SimpleNamespace(create=flaky.create))
+    fake_client = SimpleNamespace(
+        embeddings=SimpleNamespace(create=flaky.create)
+    )
     monkeypatch.setattr(
         "rag_agent_tool.utils.llm.get_llm_client", lambda **kwargs: fake_client
     )

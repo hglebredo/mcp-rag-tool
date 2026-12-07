@@ -105,7 +105,9 @@ def test_resume_approve_with_dict_decision():
 
 def test_resume_reject_returns_no_answer():
     result = pause()
-    final = resume_agentic(result["pending"], HumanDecision(approved=False, note="no"))
+    final = resume_agentic(
+        result["pending"], HumanDecision(approved=False, note="no")
+    )
     assert final["answer"] is None
     assert final["rejected"] is True
     assert final["approved"] is False
@@ -194,9 +196,7 @@ def test_api_answer_with_hitl(monkeypatch):
 
     captured: dict = {}
 
-    def fake_agentic(
-        question, *, top_k=None, source=None, history=None, session_id=None, hitl=None
-    ):
+    def fake_agentic(question, *, top_k=None, source=None, history=None, session_id=None, hitl=None):
         captured["hitl"] = hitl
         return {"pending_approval": True, "answer": None, "question": question}
 
@@ -223,7 +223,9 @@ def test_api_answer_resume(monkeypatch):
         captured["decision"] = decision
         return {"answer": decision.edited_answer or "ok", "approved": decision.approved}
 
-    monkeypatch.setattr("rag_agent_tool.agent.agentic.resume_agentic", fake_resume)
+    monkeypatch.setattr(
+        "rag_agent_tool.agent.agentic.resume_agentic", fake_resume
+    )
 
     with TestClient(app) as client:
         response = client.post(

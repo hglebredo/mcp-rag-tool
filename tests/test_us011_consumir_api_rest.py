@@ -12,8 +12,6 @@ def test_us011_all_twelve_endpoints_respond(monkeypatch):
     monkeypatch.setattr(
         "rag_agent_tool.agent.tools.rag_status", lambda: {"status": "ok"}
     )
-    monkeypatch.setattr("api.app._db_available", lambda: True)
-    monkeypatch.setattr("api.app._llm_available", lambda: True)
     monkeypatch.setattr("api.app.ingest", lambda **kwargs: {"ok": True})
     monkeypatch.setattr("api.app.scrape", lambda **kwargs: {"ok": True})
     monkeypatch.setattr(
@@ -25,7 +23,9 @@ def test_us011_all_twelve_endpoints_respond(monkeypatch):
         "rag_agent_tool.agent.agentic.resume_agentic",
         lambda pending, decision=None: {"ok": True},
     )
-    monkeypatch.setattr("api.app.cache_stats", lambda: {"entries": 0, "total_hits": 0})
+    monkeypatch.setattr(
+        "api.app.cache_stats", lambda: {"entries": 0, "total_hits": 0}
+    )
     monkeypatch.setattr(
         "api.app.session_stats", lambda: {"active_sessions": 0, "total_turns": 0}
     )
@@ -56,11 +56,7 @@ def test_us011_all_twelve_endpoints_respond(monkeypatch):
                 response = client.request(method, path, json=payload)
             else:
                 response = client.request(method, path)
-            assert response.status_code == 200, (
-                path,
-                response.status_code,
-                response.text,
-            )
+            assert response.status_code == 200, (path, response.status_code, response.text)
 
 
 def test_us011_error_cases(monkeypatch):

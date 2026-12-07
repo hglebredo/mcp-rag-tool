@@ -1,8 +1,8 @@
 # Configuración
 
 Toda la configuración se lee desde `.env` o el entorno mediante
-`config/settings.py` (pydantic-settings) con `env_prefix="RAG_"`. El
-prefijo es `RAG_*`, salvo el transporte MCP (`MCP_TRANSPORT`).
+`config/settings.py` (pydantic-settings). El prefijo es `RAG_*`, salvo el
+transporte MCP (`MCP_TRANSPORT`).
 
 | Variable | Por defecto | Uso |
 |---|---|---|
@@ -27,11 +27,6 @@ prefijo es `RAG_*`, salvo el transporte MCP (`MCP_TRANSPORT`).
 | `RAG_MAX_TOP_K` | `50` | límite de top-k |
 | `RAG_CACHE_ENABLED` | `true` | caché de recuperación |
 | `RAG_CACHE_TTL_SECONDS` | `300` | TTL de caché |
-| `RAG_MIN_SCORE` | `0` | umbral mínimo de score para considerar un chunk relevante |
-| `RAG_RERANK_ENABLED` | `false` | activa el reranking de recuperación |
-| `RAG_RERANK_MODEL` | `gpt-4o-mini` | modelo de rerank |
-| `RAG_RERANK_TOP_K` | `10` | top-k del rerank |
-| `RAG_RERANK_THRESHOLD` | `0.5` | umbral de relevancia del rerank |
 | `RAG_ALLOW_WEB` | `false` | permite cargar URLs |
 | `RAG_ALLOW_SCRAPING` | `false` | permite `rag_scrape` |
 | `RAG_SCRAPING_MAX_DEPTH` | `2` | profundidad BFS (alias: `RAG_SCRAPE_MAX_DEPTH`) |
