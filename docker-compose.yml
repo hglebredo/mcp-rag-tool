@@ -1,0 +1,45 @@
+# Despliegue rápido: docker compose up --build
+# Requiere: Docker + Docker Compose
+# Variables de entorno: ajusta .env o exporta antes de levantar.
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    container_name: mcp-rag-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: rag
+    ports:
+      - "5432:5432"
+    volumes:
+      - rag_db_data:/var/lib/postgresql/data
+      - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d rag"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: mcp-rag-app
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      # Sobrescribe la URL de BD para apuntar al servicio db de Compose
+      RAG_DATABASE_URL: postgresql+psycopg://postgres:postgres@db:5432/rag
+    volumes:
+      # Monta sources para que la ingesta lea los archivos del host
+      - ./data/sources:/app/data/sources
+    restart: unless-stopped
+
+volumes:
+  rag_db_data:
