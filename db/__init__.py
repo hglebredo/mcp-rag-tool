@@ -5,13 +5,15 @@ from db.session import (
     init_db,
     session_get,
     session_scope,
+    session_set,
     session_stats,
 )
 
 __all__ = [
-    "init_db",
-    "session_scope",
     "cache_stats",
+    "init_db",
     "session_get",
+    "session_scope",
+    "session_set",
     "session_stats",
 ]

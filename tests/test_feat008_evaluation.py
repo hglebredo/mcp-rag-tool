@@ -90,6 +90,18 @@ def test_context_precision_handles_dict_contexts():
     assert result["score"] == 1.0
 
 
+def test_context_texts_accepts_retrieve_shape_and_text_alias():
+    from rag_agent_tool.evaluation.metrics import _context_texts
+
+    assert _context_texts(
+        [
+            {"id": 1, "content": "A", "source": "s.pdf", "score": 0.9},
+            {"id": 2, "content": "", "text": "fallback"},
+            "C",
+        ]
+    ) == ["A", "fallback", "C"]
+
+
 def test_context_precision_handles_numbered_ids():
     chat = FakeChat(
         responses=['{"verdicts": [{"id": 2, "verdict": 1}, {"id": 1, "verdict": 0}]}']
@@ -264,9 +276,10 @@ def test_evaluate_question_pipeline_with_injections():
             '{"hallucinations": []}',
         ]
     )
+    # Forma real que devuelve retrieve(): la clave es "content".
     chunks = [
-        {"id": "1", "text": "contexto A", "source": "s.pdf", "score": 0.9},
-        {"id": "2", "text": "contexto B", "source": "s.pdf", "score": 0.8},
+        {"id": "1", "content": "contexto A", "source": "s.pdf", "score": 0.9},
+        {"id": "2", "content": "contexto B", "source": "s.pdf", "score": 0.8},
     ]
 
     def fake_retrieve(question, *, top_k=None, source=None):

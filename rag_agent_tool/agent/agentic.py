@@ -20,6 +20,7 @@ from __future__ import annotations
 from typing import Any, Callable, Optional
 
 from config.settings import get_settings
+from db.session import session_set as _session_set
 from rag_agent_tool.agent.hitl import HitlAction, HumanDecision, PendingApproval
 from rag_agent_tool.generation.generation import Generator as _default_generator
 from rag_agent_tool.observability.logging import get_logger
@@ -30,6 +31,40 @@ logger = get_logger(__name__)
 
 # Señal de que el juez considera la respuesta insuficiente.
 _INSUFFICIENT_MARKER = "No encontré información suficiente"
+
+
+def _history_with_answer(
+    history: list[dict[str, str]] | None,
+    question: str,
+    answer_text: str,
+) -> list[dict[str, str]]:
+    """Añade el turno usuario/asistente al historial previo."""
+    turns = list(history or [])
+    if question:
+        turns.append({"role": "user", "content": question})
+    turns.append({"role": "assistant", "content": answer_text})
+    return turns
+
+
+def _persist_session(session_id: str | None, turns: list[dict[str, str]]) -> None:
+    """Persiste los turnos si RAG_SESSION_ENABLED=true. Nunca rompe la respuesta."""
+    if not session_id:
+        return
+    settings = get_settings()
+    if not getattr(settings, "session_enabled", False):
+        return
+    max_turns = int(getattr(settings, "session_max_turns", 0) or 0)
+    trimmed = turns[-max_turns:] if max_turns > 0 else turns
+    try:
+        _session_set(session_id, trimmed)
+    except Exception as exc:  # noqa: BLE001 - la sesión es best-effort
+        logger.warning(
+            "session.persist_failed",
+            extra={
+                "session_id": session_id,
+                "error": f"{type(exc).__name__}: {exc}",
+            },
+        )
 
 
 # ── Juez y reescritura ─────────────────────────────────────────────────
@@ -147,13 +182,10 @@ def rag_answer_agentic(
         insufficient = _grade(answer_text, grade_fn=grade_fn)
 
         if not insufficient or step == steps_limit:
+            final_history = _history_with_answer(history, question, answer_text)
             final = {
                 "session_id": session_id,
-                "history": [
-                    *history,
-                    {"role": "user", "content": question},
-                    {"role": "assistant", "content": answer_text},
-                ],
+                "history": final_history,
                 "agentic": {
                     "enabled": True,
                     "steps": step,
@@ -162,6 +194,7 @@ def rag_answer_agentic(
                 },
             }
             last_result.update(final)
+            _persist_session(session_id, final_history)
             return last_result
 
         current_question = _rewrite_query(
@@ -176,6 +209,7 @@ def rag_answer_agentic(
         # HITL: pausa antes de generar la respuesta final.
         pending = PendingApproval(
             action=HitlAction.ANSWER,
+            session_id=session_id,
             question=question,
             query=current_question,
             source=source,
@@ -238,6 +272,7 @@ def resume_agentic(
     retrieval_steps = sum(1 for s in pending.steps if s.get("step") == "retrieve")
     base = {
         "agentic": True,
+        "session_id": pending.session_id,
         "question": question,
         "query": pending.query,
         "approved": decision.approved,
@@ -250,13 +285,19 @@ def resume_agentic(
     if not decision.approved:
         return {**base, "answer": None, "rejected": True}
 
+    updated_history = _history_with_answer(
+        pending.history, question, decision.edited_answer or ""
+    )
     if decision.edited_answer is not None:
         chunks = (
             decision.edited_chunks if decision.edited_chunks is not None else pending.chunks
         )
+        _persist_session(pending.session_id, updated_history)
         return {
             **base,
             "answer": decision.edited_answer,
+            "history": updated_history,
+            "session": updated_history,
             "rejected": False,
             "sources": sorted({c.get("source", "") for c in chunks if c.get("source")}),
             "context_chunks": len(chunks),
@@ -265,11 +306,11 @@ def resume_agentic(
 
     chunks = decision.edited_chunks if decision.edited_chunks is not None else pending.chunks
     answer = answer_fn or _default_generator().answer
-    updated_history = list(pending.history or [])
-    if question:
-        updated_history.append({"role": "user", "content": question})
     result = answer(question, top_k=pending.top_k, source=pending.source, chunks=chunks)
-    updated_history.append({"role": "assistant", "content": result.get("answer", "")})
+    updated_history = _history_with_answer(
+        pending.history, question, result.get("answer", "")
+    )
+    _persist_session(pending.session_id, updated_history)
     result = {**result, **base, "rejected": False}
     result["history"] = updated_history
     result["session"] = updated_history
@@ -292,14 +333,16 @@ def converse(
     settings = get_settings()
     history = history or []
     if not settings.agentic_enabled:
-        result = _default_answer(question, top_k=top_k, source=source)
+        result = _default_generator().answer(question, top_k=top_k, source=source)
+        turns = _history_with_answer(history, question, result.get("answer", ""))
         result.update(
             {
                 "session_id": session_id,
-                "history": [*history, {"role": "user", "content": question}],
+                "history": turns,
                 "agentic": {"enabled": False, "steps": 1},
             }
         )
+        _persist_session(session_id, turns)
         return result
 
     return rag_answer_agentic(

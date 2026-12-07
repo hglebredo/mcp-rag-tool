@@ -37,7 +37,8 @@ transporte MCP (`MCP_TRANSPORT`).
 | `RAG_AGENTIC_ENABLED` | `false` | activa el bucle agéntico |
 | `RAG_AGENTIC_MAX_STEPS` | `3` | pasos máximos |
 | `RAG_AGENTIC_HITL` | `false` | pausa HITL (FEAT007) |
-| `RAG_SESSION_ENABLED` | `false` | persistencia de sesiones |
+| `RAG_SESSION_ENABLED` | `false` | persiste los turnos de `converse`/HITL en la tabla `sessions` |
+| `RAG_SESSION_MAX_TURNS` | `50` | mensajes máximos conservados por sesión |
 | `RAG_REQUEST_TIMEOUT_SECONDS` | `30` | timeout HTTP (web/scraping) |
 | `RAG_LLM_MAX_RETRIES` | `3` | reintentos del LLM/embeddings |
 | `RAG_RETRY_BACKOFF_SECONDS` | `0.5` | backoff base |
