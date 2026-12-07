@@ -21,7 +21,7 @@ from typing import Any, Callable, Optional
 
 from config.settings import get_settings
 from rag_agent_tool.agent.hitl import HitlAction, HumanDecision, PendingApproval
-from rag_agent_tool.generation.generator import answer as _default_answer
+from rag_agent_tool.generation.generation import Generator as _default_generator
 from rag_agent_tool.observability.logging import get_logger
 from rag_agent_tool.retrieval.retrieve import retrieve as _default_retrieve
 from rag_agent_tool.utils.llm import chat_completion as _default_chat
@@ -117,7 +117,7 @@ def rag_answer_agentic(
     hitl_on = settings.agentic_hitl if hitl is None else hitl
 
     retrieve = retrieve_fn or _default_retrieve
-    answer = answer_fn or _default_answer
+    answer = answer_fn or _default_generator().answer
 
     current_question = question
     last_result: Optional[dict[str, Any]] = None
@@ -264,7 +264,7 @@ def resume_agentic(
         }
 
     chunks = decision.edited_chunks if decision.edited_chunks is not None else pending.chunks
-    answer = answer_fn or _default_answer
+    answer = answer_fn or _default_generator().answer
     updated_history = list(pending.history or [])
     if question:
         updated_history.append({"role": "user", "content": question})

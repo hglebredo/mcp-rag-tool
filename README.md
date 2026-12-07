@@ -173,3 +173,116 @@ REST, los loaders, la idempotencia y el crawling.
 - Los logs se escriben por **stderr** para no contaminar el canal stdio de MCP.
 - `rag_status` devuelve `degraded` si PostgreSQL no está accesible; el resto de tools devuelven el error correspondiente.
 - Los nombres `RAG_SCRAPE_MAX_*` y `RAG_SCRAPE_DIR` siguen aceptándose como alias de `RAG_SCRAPING_MAX_*` y `RAG_SCRAPING_DIR`.
+
+### Control de tokens del contexto de generación
+
+`RAG_MAX_CONTEXT_TOKENS` (por defecto `3000`) limita el total de tokens del
+contexto enviado al LLM (chunks recuperados + pregunta + prompt de sistema).
+Si el contexto recuperado excede el presupuesto:
+
+1. Se eliminan chunks del final (menos relevantes) hasta entrar en el límite.
+2. Si aún así no cabe, se trunca el último chunk que entra.
+
+Además, el prompt de sistema instruye al modelo a responder de forma **extremadamente
+concisa y directa**, usando la menor cantidad de tokens posible (sin relleno ni
+despedidas). Esto evita que respuestas largas consuman tokens de salida
+innecesariamente.
+
+## Logging estructurado y asíncrono
+
+El proyecto usa `logging` de la librería estándar con formateo **JSON por línea** (por defecto) y, opcionalmente, un modo **asíncrono** basado en `QueueHandler` + `QueueListener` (patrón del Logging Cookbook de Python).
+
+### ¿Por qué asíncrono?
+
+Los handlers de archivo o red pueden bloquear (I/O, DNS, etc.). En un servidor FastAPI asyncio o MCP stdio, eso congelaría el event loop o el canal stdio. Con el modo asíncrono:
+
+1. `QueueHandler` escribe el registro en una cola en memoria (rápido, no bloquea).
+2. Un `QueueListener` ejecuta en un hilo dedicado los handlers reales (archivo rotado, stderr).
+
+### Activar modo asíncrono
+
+En `.env`:
+
+```env
+RAG_LOG_ASYNC=true
+RAG_LOG_FILE=logs/rag.log
+RAG_LOG_MAX_BYTES=10485760
+RAG_LOG_BACKUP_COUNT=5
+```
+
+Si `RAG_LOG_ASYNC=true` y se indica `RAG_LOG_FILE`, los registros van a un archivo rotado (10 MB por defecto, 5 copias) y a `stderr` (nivel configurado por `RAG_LOG_LEVEL`). Si no se indica archivo, solo se escribe a `stderr`.
+
+### Contexto correlacionado
+
+Cada registro incluye:
+
+- `request_id` — id de la request actual (vía `contextvars`, propagado entre hilos y asyncio).
+- `operation`, `component` — operación y componente de negocio (inyectables con `set_operation` / `set_component`).
+- `user`, `ip` — usuario y IP del cliente (inyectables con `set_user` / `set_ip`).
+
+Ejemplo de uso en código:
+
+```python
+from rag_agent_tool.observability import (
+    get_logger, set_request_id, reset_request_id,
+    set_operation, reset_operation, set_user, reset_ip,
+)
+
+logger = get_logger("rag.ingestion")
+
+rid = set_request_id("req-abc")
+op = set_operation("ingest")
+set_user("jim")
+set_ip("192.168.1.10")
+
+try:
+    logger.info("Iniciando ingesta", extra={"source": "manual.pdf"})
+finally:
+    reset_request_id(rid)
+    reset_operation(op)
+    reset_user(None)
+    reset_ip(None)
+```
+
+Los logs se escriben siempre por **stderr** para no contaminar el canal stdio de MCP.
+
+### Endpoint `GET /logs`
+
+Consulta las últimas líneas del archivo de log desde la API:
+
+```bash
+# Últimas 100 líneas (por defecto)
+curl http://localhost:8000/logs
+
+# Últimas 50 líneas
+curl "http://localhost:8000/logs?lines=50"
+```
+
+Respuesta ejemplo:
+
+```json
+{
+  "file": "/app/logs/rag.log",
+  "lines": [
+    {
+      "ts": "2026-12-07T01:45:12.345+00:00",
+      "level": "INFO",
+      "logger": "rag.api",
+      "msg": "http_request",
+      "request_id": "a1b2c3d4...",
+      "operation": "-",
+      "component": "-",
+      "user": "-",
+      "ip": "-",
+      "event": "http_request",
+      "method": "GET",
+      "path": "/logs",
+      "status": 200,
+      "duration_ms": 1.23
+    }
+  ],
+  "count": 1
+}
+```
+
+Si `RAG_LOG_FILE` no está definido o el archivo no existe, devuelve `{"file": null, "lines": [], "count": 0}`.

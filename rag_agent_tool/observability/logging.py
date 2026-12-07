@@ -13,6 +13,7 @@ import sys
 from datetime import datetime, timezone
 
 from config.settings import get_settings
+from rag_agent_tool.observability.async_logging import setup_async_logging
 from rag_agent_tool.observability.context import get_request_id
 
 # Atributos estándar de LogRecord: todo lo demás en record.__dict__ es "extra".
@@ -67,8 +68,11 @@ _initialized = False
 def setup_logging(force: bool = False) -> None:
     """Configura el logger raíz según ``RAG_LOG_LEVEL`` y ``RAG_LOG_FORMAT``.
 
-    Idempotente: solo reconfigura si ``force`` o la primera vez. Conserva los
-    handlers de terceros (p. ej. los de pytest) y solo sustituye el propio.
+    Si ``RAG_LOG_ASYNC=true`` se usa el sistema asíncrono basado en
+    ``QueueHandler`` + ``QueueListener`` (no bloquea el event loop ni los hilos
+    de MCP); de lo contrario se usa el handler síncrono directo a stderr.
+
+    Idempotente: solo reconfigura si ``force`` o la primera vez.
     """
 
     global _initialized
@@ -77,6 +81,18 @@ def setup_logging(force: bool = False) -> None:
 
     settings = get_settings()
     level = getattr(logging, settings.log_level.upper(), logging.INFO)
+
+    if settings.log_async:
+        setup_async_logging(
+            level=level,
+            log_file=settings.log_file,
+            max_bytes=settings.log_max_bytes,
+            backup_count=settings.log_backup_count,
+            json_format=(settings.log_format.lower() == "json"),
+        )
+        _initialized = True
+        return
+
     if settings.log_format.lower() == "json":
         formatter: logging.Formatter = JsonFormatter()
     else:
