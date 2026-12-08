@@ -96,11 +96,16 @@ List each unsupported statement. If there are none, return an empty list."""
 
 
 def _context_texts(contexts: Sequence[str | dict[str, Any]]) -> list[str]:
-    """Normaliza chunks (dict) o textos a una lista de strings."""
+    """Normaliza chunks (dict) o textos a una lista de strings.
+
+    Soporta diccionarios con clave ``content`` (el formato que devuelve
+    ``retrieve()``) y ``text`` como alias para compatibilidad con evaluaciones
+    previas.
+    """
     texts: list[str] = []
     for ctx in contexts:
         if isinstance(ctx, dict):
-            texts.append(str(ctx.get("text", "")))
+            texts.append(str(ctx.get("content") or ctx.get("text") or ""))
         else:
             texts.append(str(ctx))
     return texts
@@ -299,11 +304,11 @@ def evaluate_question(
     Útil para *smoke tests* y para construir un dataset de evaluación.
     """
 
-    from rag_agent_tool.generation.generator import answer as _default_answer
+    from rag_agent_tool.generation.generation import Generator as _default_generator
     from rag_agent_tool.retrieval.retrieve import retrieve as _default_retrieve
 
     retrieve = retrieve_fn or _default_retrieve
-    answer = answer_fn or _default_answer
+    answer = answer_fn or _default_generator().answer
 
     chunks = retrieve(question, top_k=top_k, source=source)
     result = answer(question, top_k=top_k, source=source, chunks=chunks)

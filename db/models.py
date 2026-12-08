@@ -21,13 +21,15 @@ class Chunk(Base):
     __tablename__ = "chunks"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    collection: Mapped[str] = mapped_column(String(255), index=True)
-    source: Mapped[str] = mapped_column(String(1024), index=True)
+    collection: Mapped[str] = mapped_column(String(255))
+    source: Mapped[str] = mapped_column(String(1024))
     content: Mapped[str] = mapped_column(Text)
     embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
     metadata_: Mapped[dict] = mapped_column("metadata", JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
+    # Índice compuesto (collection, source): cubre los filtros por collection
+    # (prefijo izquierdo) y por collection+source (p. ej. dedup por fuente).
     __table_args__ = (Index("ix_chunks_collection_source", "collection", "source"),)
 
 

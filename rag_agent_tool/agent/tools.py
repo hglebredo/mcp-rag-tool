@@ -13,7 +13,7 @@ from pydantic import Field
 
 from config.settings import get_settings
 from rag_agent_tool import __version__
-from rag_agent_tool.generation.generator import answer
+from rag_agent_tool.generation.generation import Generator
 from rag_agent_tool.ingestion.ingest import reingest
 from rag_agent_tool.observability.metrics import track_tool
 from rag_agent_tool.retrieval.rerank import rerank
@@ -73,6 +73,16 @@ def rag_answer(
     result = answer(question, top_k=top_k, source=source)
     result["session_id"] = session_id
     return result
+
+
+def answer(
+    question: str,
+    *,
+    top_k: TopK = None,
+    source: str | None = None,
+) -> dict[str, Any]:
+    """Seam de generación: tests y API pueden sustituirlo sin tocar la tool."""
+    return Generator().answer(question, top_k=top_k, source=source)
 
 
 @track_tool("rag_converse")
@@ -173,7 +183,7 @@ def rag_status() -> dict[str, Any]:
 def _database_status(collection: str) -> dict[str, Any]:
     from sqlalchemy import text
 
-    from db.session import get_engine
+    from db import get_engine
 
     try:
         with get_engine().connect() as conn:

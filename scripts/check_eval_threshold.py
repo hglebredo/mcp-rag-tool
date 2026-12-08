@@ -4,6 +4,9 @@ Diseñado para ejecutarse en CI. Devuelve código de salida distinto de 0 si
 cualquier métrica media está por debajo del umbral, lo que permite detener
 un despliegue cuando la calidad del índice degrada.
 
+La evaluación y el resumen se reusan de ``scripts.evaluate_rag``
+(``load_dataset`` / ``run_items``) para no duplicar la lógica.
+
 Uso::
 
     python scripts/check_eval_threshold.py --dataset data/eval_dataset.jsonl
@@ -44,64 +47,41 @@ def main() -> int:
     parser.add_argument("--store", action="store_true", help="Guardar resultados en PostgreSQL (tabla rag_eval_runs).")
     args = parser.parse_args()
 
-    from scripts.evaluate_rag import load_dataset
+    from scripts.evaluate_rag import load_dataset, run_items
 
-    items = load_dataset(Path(args.dataset))
+    dataset_path = Path(args.dataset)
+    if not dataset_path.exists():
+        print(f"Dataset no encontrado: {dataset_path}", file=sys.stderr)
+        return 2
+
+    items = load_dataset(dataset_path)
     if not items:
         print("Dataset vacío.", file=sys.stderr)
         return 2
 
-    from rag_agent_tool.evaluation.metrics import evaluate_answer, evaluate_question
-    from rag_agent_tool.retrieval.retrieve import retrieve
+    rows, summary = run_items(
+        items,
+        top_k=args.top_k,
+        agentic=args.agentic,
+    )
 
-    rows: list[dict] = []
-    for item in items:
-        question = item["question"]
-        try:
-            if args.agentic:
-                from rag_agent_tool.agent.agentic import rag_answer_agentic
-
-                chunks = retrieve(question, top_k=args.top_k)
-                result = rag_answer_agentic(question, top_k=args.top_k)
-                metrics = evaluate_answer(
-                    question, result.get("answer", ""), chunks
-                )
-                result["metrics"] = metrics
-            else:
-                result = evaluate_question(question, top_k=args.top_k)
-            result["question"] = question
-            rows.append(result)
-        except Exception as exc:  # noqa: BLE001
-            rows.append({"question": question, "error": str(exc)})
-
-    ok = [r for r in rows if "error" not in r]
-    errors = [r for r in rows if "error" in r]
-
-    def avg(scores: list[float]) -> float:
-        return sum(scores) / len(scores) if scores else 0.0
-
-    cp = avg([r["metrics"]["context_precision"]["score"] for r in ok])
-    faith = avg([r["metrics"]["faithfulness"]["score"] for r in ok])
+    cp = summary["avg_context_precision"]
+    faith = summary["avg_faithfulness"]
 
     print(
-        f"total={len(rows)} ok={len(ok)} errors={len(errors)} "
+        f"total={len(rows)} ok={summary['ok']} errors={summary['errors']} "
         f"context_precision={cp:.4f} faithfulness={faith:.4f}"
     )
 
     if args.store:
         from rag_agent_tool.evaluation.store import save_eval_run
 
+        ok = [r for r in rows if "error" not in r]
         save_eval_run(
             dataset=args.dataset,
             top_k=args.top_k,
             agentic=args.agentic,
-            summary={
-                "total": len(rows),
-                "ok": len(ok),
-                "errors": len(errors),
-                "avg_context_precision": cp,
-                "avg_faithfulness": faith,
-            },
+            summary=summary,
             rows=ok,
         )
 
@@ -110,8 +90,8 @@ def main() -> int:
         failures.append(f"context_precision {cp:.4f} < {args.min_precision}")
     if faith < args.min_faithfulness:
         failures.append(f"faithfulness {faith:.4f} < {args.min_faithfulness}")
-    if errors:
-        failures.append(f"{len(errors)} preguntas con error de ejecución")
+    if summary["errors"]:
+        failures.append(f"{summary['errors']} preguntas con error de ejecución")
 
     if failures:
         print("UMBRAL NO CUMPLIDO:", "; ".join(failures), file=sys.stderr)

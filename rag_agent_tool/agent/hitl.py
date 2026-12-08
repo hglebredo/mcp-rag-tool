@@ -23,6 +23,7 @@ class PendingApproval:
     """Estado serializable de una acción que espera aprobación humana."""
 
     action: HitlAction
+    session_id: str | None = None
     question: str | None = None
     query: str | None = None
     source: str | None = None
@@ -41,6 +42,7 @@ class PendingApproval:
     def from_dict(cls, data: dict[str, Any]) -> "PendingApproval":
         return cls(
             action=HitlAction(data.get("action", HitlAction.ANSWER.value)),
+            session_id=data.get("session_id"),
             question=data.get("question"),
             query=data.get("query"),
             source=data.get("source"),

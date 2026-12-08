@@ -61,6 +61,9 @@ class Settings(BaseSettings):
     cache_enabled: bool = Field(default=True, validation_alias="RAG_CACHE_ENABLED")
     cache_ttl_seconds: int = Field(default=300, validation_alias="RAG_CACHE_TTL_SECONDS")
     min_score: float = Field(default=0.0, validation_alias="RAG_MIN_SCORE")
+    max_context_tokens: int = Field(
+        default=3000, validation_alias="RAG_MAX_CONTEXT_TOKENS"
+    )
 
     # Reranking opcional
     rerank_enabled: bool = Field(default=False, validation_alias="RAG_RERANK_ENABLED")
@@ -98,6 +101,9 @@ class Settings(BaseSettings):
     agentic_max_steps: int = Field(default=2, validation_alias="RAG_AGENTIC_MAX_STEPS")
     agentic_hitl: bool = Field(default=False, validation_alias="RAG_AGENTIC_HITL")
     session_enabled: bool = Field(default=False, validation_alias="RAG_SESSION_ENABLED")
+    session_max_turns: int = Field(
+        default=50, validation_alias="RAG_SESSION_MAX_TURNS"
+    )
 
     # Resiliencia y observabilidad
     request_timeout_seconds: float = Field(
@@ -117,6 +123,14 @@ class Settings(BaseSettings):
         default="json", validation_alias="RAG_LOG_FORMAT"
     )
     log_level: str = Field(default="INFO", validation_alias="RAG_LOG_LEVEL")
+    log_async: bool = Field(default=False, validation_alias="RAG_LOG_ASYNC")
+    log_file: str | None = Field(default=None, validation_alias="RAG_LOG_FILE")
+    log_max_bytes: int = Field(
+        default=10 * 1024 * 1024, validation_alias="RAG_LOG_MAX_BYTES"
+    )
+    log_backup_count: int = Field(
+        default=5, validation_alias="RAG_LOG_BACKUP_COUNT"
+    )
     metrics_enabled: bool = Field(default=True, validation_alias="RAG_METRICS_ENABLED")
 
     # Transporte del servidor MCP
@@ -128,6 +142,40 @@ class Settings(BaseSettings):
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     return Settings()
+
+
+# ── Accesos por subsistema (seams) ──────────────────────────────
+# Cada uno devuelve la misma instancia cached, pero el contrato usado
+# es más estrecho, lo que reduce el fan-out directo de get_settings().
+
+def retrieval_cfg() -> Settings:
+    """Configuración con solo ajustes de recuperación (cache, chunk, score)."""
+    return get_settings()
+
+
+def llm_cfg() -> Settings:
+    """Configuración con solo ajustes LLM (modelo, temperatura, tokens)."""
+    return get_settings()
+
+
+def cache_cfg() -> Settings:
+    """Configuración con solo ajustes de caché (enabled, TTL)."""
+    return get_settings()
+
+
+def session_cfg() -> Settings:
+    """Configuración con solo ajustes de sesión (enabled, max_turns)."""
+    return get_settings()
+
+
+def api_cfg() -> Settings:
+    """Configuración con ajustes de API y transporte."""
+    return get_settings()
+
+
+def metrics_cfg() -> Settings:
+    """Configuración con ajustes de métricas y logging."""
+    return get_settings()
 
 
 def reset_settings() -> None:

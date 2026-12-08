@@ -6,14 +6,14 @@ configuración RAG_CHUNK_SIZE / RAG_CHUNK_OVERLAP se respeta en la ingesta.
 
 from __future__ import annotations
 
-from contextlib import contextmanager
-
 import pytest
 
 from config.settings import get_settings, reset_settings
+import rag_agent_tool.ingestion.ingest as ingest_mod
 from rag_agent_tool.ingestion.chunking import chunk_text
 from rag_agent_tool.ingestion.ingest import ingest_text
 from rag_agent_tool.ingestion.semantic_chunking import semantic_chunk_text
+from tests.fakes import SimpleFakeSession, install_fake_session
 
 
 def test_chunk_text_cuts_by_paragraph_and_respects_size():
@@ -81,32 +81,15 @@ def test_settings_read_chunking_variables(monkeypatch):
         reset_settings()
 
 
-class FakeSession:
-    def __init__(self) -> None:
-        self.added: list[object] = []
-        self.statements: list[str] = []
-
-    def execute(self, statement) -> None:
-        self.statements.append(str(statement))
-
-    def add(self, obj: object) -> None:
-        self.added.append(obj)
-
-
 def test_ingest_text_produces_chunked_embeddings(monkeypatch):
     """US003: un documento largo se divide en chunks con embeddings y dedup."""
-    session = FakeSession()
-
-    @contextmanager
-    def fake_scope(*args, **kwargs):
-        yield session
+    session = SimpleFakeSession()
+    install_fake_session(monkeypatch, session, ingest_mod)
 
     def fake_embed(chunks):
         return [[0.1, 0.2] for _ in chunks]
 
-    monkeypatch.setattr("rag_agent_tool.ingestion.ingest.session_scope", fake_scope)
-    monkeypatch.setattr("rag_agent_tool.ingestion.ingest.init_db", lambda *a, **k: None)
-    monkeypatch.setattr("rag_agent_tool.ingestion.ingest.embed_chunks", fake_embed)
+    monkeypatch.setattr(ingest_mod, "embed_chunks", fake_embed)
 
     largo = "Párrafo uno de contenido. " * 40 + "\n\n" + "Párrafo dos de contenido. " * 40
     result = ingest_text(largo, "manual.txt", format="txt")

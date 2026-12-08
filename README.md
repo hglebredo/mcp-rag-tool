@@ -6,6 +6,8 @@ El sistema expone siete herramientas: `rag_retrieve`, `rag_rerank`, `rag_answer`
 
 ## Características en este momento del desarrollo
 
+**Código:** `rag_agent_tool/server.py::create_server`, `rag_agent_tool/agent/tools.py::rag_retrieve`, `rag_agent_tool/agent/agentic.py::rag_answer_agentic`, `rag_agent_tool/ingestion/ingest.py::ingest`.
+
 - Servidor MCP vía SDK de Python (`MCPServer`, antiguo `FastMCP`) en `rag_agent_tool/server.py`.
 - Contrato único de tools, con firmas tipadas, docstrings y `@track_tool`.
 - Recuperación semántica con pgvector, respuesta determinista con citas y modo agéntico básico.
@@ -15,7 +17,7 @@ El sistema expone siete herramientas: `rag_retrieve`, `rag_rerank`, `rag_answer`
 - Ingesta idempotente: reemplaza chunks y limpia la caché.
 - API REST con `POST /ingest`, `POST /scrape`, `GET /tools`, `GET /status`,
   `GET /health`, `GET /metrics`, `GET /sources`, `GET /cache/stats`,
-  `GET /sessions`, `POST /evaluate`, `POST /retrieve`, `POST /answer`,
+  `GET /sessions`, `DELETE /cache` (purga), `POST /evaluate`, `POST /retrieve`, `POST /answer`,
   `POST /answer/resume` y `POST /tools/{name}/invoke`.
 - Reintentos con backoff ante errores transitorios (429/5xx/timeouts) en
   llamadas al LLM y de embeddings, con configuración
@@ -89,6 +91,8 @@ curl http://localhost:8000/tools
 
 ## Despliegue con Docker
 
+**Código:** `docker-compose.yml`, `api/app.py::lifespan`, `db/session.py::init_db`.
+
 > La Base de Datos PostgreSQL con pgvector se despliega en contenedor automáticamente.
 
 ```bash
@@ -104,6 +108,8 @@ Servicios del stack: `pgvector` (PostgreSQL + pgvector en el puerto 5432),
 Detalle en [`docs/deployment.md`](docs/deployment.md).
 
 ## Ingesta
+
+**Código:** `rag_agent_tool/ingestion/ingest.py::ingest`, `rag_agent_tool/ingestion/ingest.py::reingest`, `rag_agent_tool/ingestion/scrape.py::scrape`, `api/app.py::ingest_source`.
 
 Coloca los archivos en `RAG_SOURCES_DIR` (`data/sources` por defecto) y ejecuta:
 
@@ -136,6 +142,8 @@ Formatos: PDF, DOCX, TXT/MD, CSV, XLSX/XLS, HTML y URLs. Las URLs requieren
 
 ## Tools MCP
 
+**Código:** `rag_agent_tool/agent/tools.py::rag_retrieve`, `rag_agent_tool/agent/tools.py::rag_converse`, `rag_agent_tool/agent/tools.py::rag_status`.
+
 | Tool | Parámetros | Retorno |
 |---|---|---|
 | `rag_retrieve` | `query`, `top_k?`, `source?` | chunks + scores |
@@ -151,12 +159,16 @@ Detalle del contrato: [`docs/agent.md`](docs/agent.md). Variables:
 
 ## Observabilidad
 
+**Código:** `rag_agent_tool/observability/metrics.py::render_metrics`, `rag_agent_tool/observability/metrics.py::track_tool`.
+
 - Logs estructurados en JSON por defecto (estándar para MCP stdio, escritos por **stderr**).
 - `request-id` correlacionado mediante `contextvars`; echo de cabecera `X-Request-ID`.
 - Métricas Prometheus en `/metrics` (formato `text/plain; version=0.0.4`): counters e histogramas de HTTP, retrieval, generation, LLM, embeddings, ingestion, tools, operaciones y errores.
 - Métricas de negocio adicionales: `rag_llm_tokens_total`, `rag_llm_estimated_cost_usd_total`, `rag_circuit_breaker_state_total`, `rag_degraded_responses_total`, `rag_cache_hits_total`, `rag_cache_misses_total`.
 
 ## Tests
+
+**Código:** `tests/fakes.py`, `tests/conftest.py`.
 
 ```bash
 python -m pytest
@@ -168,8 +180,125 @@ REST, los loaders, la idempotencia y el crawling.
 
 ## Notas de compatibilidad
 
+**Código:** `rag_agent_tool/server.py::create_server`, `rag_agent_tool/agent/tools.py::rag_status`.
+
 - Requiere `mcp>=2`. En v2 `FastMCP` se llama `MCPServer`; el módulo   `rag_agent_tool/server.py` 
   usa `MCPServer` manteniendo el mismo rol.
 - Los logs se escriben por **stderr** para no contaminar el canal stdio de MCP.
 - `rag_status` devuelve `degraded` si PostgreSQL no está accesible; el resto de tools devuelven el error correspondiente.
 - Los nombres `RAG_SCRAPE_MAX_*` y `RAG_SCRAPE_DIR` siguen aceptándose como alias de `RAG_SCRAPING_MAX_*` y `RAG_SCRAPING_DIR`.
+
+### Control de tokens del contexto de generación
+
+**Código:** `rag_agent_tool/generation/prompt.py::_fit_chunks_to_tokens`, `rag_agent_tool/utils/tokens.py::count_tokens`.
+
+`RAG_MAX_CONTEXT_TOKENS` (por defecto `3000`) limita el total de tokens del
+contexto enviado al LLM (chunks recuperados + pregunta + prompt de sistema).
+Si el contexto recuperado excede el presupuesto:
+
+1. Se eliminan chunks del final (menos relevantes) hasta entrar en el límite.
+2. Si aún así no cabe, se trunca el último chunk que entra.
+
+Además, el prompt de sistema instruye al modelo a responder de forma **extremadamente
+concisa y directa**, usando la menor cantidad de tokens posible (sin relleno ni
+despedidas). Esto evita que respuestas largas consuman tokens de salida
+innecesariamente.
+
+## Logging estructurado y asíncrono
+
+El proyecto usa `logging` de la librería estándar con formateo **JSON por línea** (por defecto) y, opcionalmente, un modo **asíncrono** basado en `QueueHandler` + `QueueListener` (patrón del Logging Cookbook de Python).
+
+### ¿Por qué asíncrono?
+
+Los handlers de archivo o red pueden bloquear (I/O, DNS, etc.). En un servidor FastAPI asyncio o MCP stdio, eso congelaría el event loop o el canal stdio. Con el modo asíncrono:
+
+1. `QueueHandler` escribe el registro en una cola en memoria (rápido, no bloquea).
+2. Un `QueueListener` ejecuta en un hilo dedicado los handlers reales (archivo rotado, stderr).
+
+### Activar modo asíncrono
+
+En `.env`:
+
+```env
+RAG_LOG_ASYNC=true
+RAG_LOG_FILE=logs/rag.log
+RAG_LOG_MAX_BYTES=10485760
+RAG_LOG_BACKUP_COUNT=5
+```
+
+Si `RAG_LOG_ASYNC=true` y se indica `RAG_LOG_FILE`, los registros van a un archivo rotado (10 MB por defecto, 5 copias) y a `stderr` (nivel configurado por `RAG_LOG_LEVEL`). Si no se indica archivo, solo se escribe a `stderr`.
+
+### Contexto correlacionado
+
+Cada registro incluye:
+
+- `request_id` — id de la request actual (vía `contextvars`, propagado entre hilos y asyncio).
+- `operation`, `component` — operación y componente de negocio (inyectables con `set_operation` / `set_component`).
+- `user`, `ip` — usuario y IP del cliente (inyectables con `set_user` / `set_ip`).
+
+Ejemplo de uso en código:
+
+```python
+from rag_agent_tool.observability import (
+    get_logger, set_request_id, reset_request_id,
+    set_operation, reset_operation, set_user, reset_ip,
+)
+
+logger = get_logger("rag.ingestion")
+
+rid = set_request_id("req-abc")
+op = set_operation("ingest")
+set_user("jim")
+set_ip("192.168.1.10")
+
+try:
+    logger.info("Iniciando ingesta", extra={"source": "manual.pdf"})
+finally:
+    reset_request_id(rid)
+    reset_operation(op)
+    reset_user(None)
+    reset_ip(None)
+```
+
+Los logs se escriben siempre por **stderr** para no contaminar el canal stdio de MCP.
+
+### Endpoint `GET /logs`
+
+Consulta las últimas líneas del archivo de log desde la API:
+
+```bash
+# Últimas 100 líneas (por defecto)
+curl http://localhost:8000/logs
+
+# Últimas 50 líneas
+curl "http://localhost:8000/logs?lines=50"
+```
+
+Respuesta ejemplo:
+
+```json
+{
+  "file": "/app/logs/rag.log",
+  "lines": [
+    {
+      "ts": "2026-12-07T01:45:12.345+00:00",
+      "level": "INFO",
+      "logger": "rag.api",
+      "msg": "http_request",
+      "request_id": "a1b2c3d4...",
+      "operation": "-",
+      "component": "-",
+      "user": "-",
+      "ip": "-",
+      "event": "http_request",
+      "method": "GET",
+      "path": "/logs",
+      "status": 200,
+      "duration_ms": 1.23
+    }
+  ],
+  "count": 1
+}
+```
+
+Si `RAG_LOG_FILE` no está definido o el archivo no existe, devuelve `{"file": null, "lines": [], "count": 0}`.

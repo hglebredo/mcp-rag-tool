@@ -1,22 +1,24 @@
 # Ingesta multi-formato
 
-FEAT002 convierte fuentes heterogéneas en chunks indexados en PostgreSQL + pgvector.
+Convierte fuentes heterogéneas en chunks indexados en PostgreSQL + pgvector.
 
 ## Pipeline
 
 ```
 fuente
-  → loaders.py        extrae texto (PDF, DOCX, TXT/MD, CSV, XLSX/XLS, HTML, URL)
-  → preprocessing.py  normaliza espacios, saltos de línea y caracteres de control
-  → chunking.py       trocea con RAG_CHUNK_SIZE / RAG_CHUNK_OVERLAP
-  → dedup.py          elimina chunks vacíos o repetidos
-  → embeddings.py     genera embeddings por lotes (RAG_EMBEDDING_BATCH_SIZE)
-  → ingest.py         reemplaza los chunks de la fuente e invalida la caché
+  - loaders.py        extrae texto (PDF, DOCX, TXT/MD, CSV, XLSX/XLS, HTML, URL)
+  - preprocessing.py  normaliza espacios, saltos de línea y caracteres de control
+  - chunking.py       trocea con RAG_CHUNK_SIZE / RAG_CHUNK_OVERLAP
+  - dedup.py          elimina chunks vacíos o repetidos
+  - embeddings.py     genera embeddings por lotes (RAG_EMBEDDING_BATCH_SIZE)
+  - ingest.py         reemplaza los chunks de la fuente e invalida la caché
 ```
 
 La reindexación es idempotente: antes de insertar se borran los chunks previos de
 `(collection, source)`. Cada ingesta vacía la tabla `cache` para no servir
 respuestas construidas con fragmentos obsoletos.
+
+**Código:** `rag_agent_tool/ingestion/loaders.py::load_source`, `rag_agent_tool/ingestion/preprocessing.py::preprocess_text`, `rag_agent_tool/ingestion/chunking.py::chunk_text`, `rag_agent_tool/ingestion/dedup.py::dedup_chunks`, `rag_agent_tool/ingestion/embeddings.py::embed_chunks`, `rag_agent_tool/ingestion/ingest.py::ingest`.
 
 ## Formatos
 
@@ -44,6 +46,8 @@ Una fuente puede ser:
 
 ## CLI
 
+**Código:** `rag_agent_tool/ingestion/ingest.py::main`.
+
 ```bash
 # Indexa todos los archivos de RAG_SOURCES_DIR
 python -m rag_agent_tool.ingestion.ingest
@@ -65,6 +69,8 @@ Cada operación de ingesta se instrumenta con las métricas `rag_ingests_total`
 
 ## API REST
 
+**Código:** `api/app.py::ingest_source`, `api/app.py::scrape_url`.
+
 ```bash
 curl -X POST http://localhost:8000/ingest \
   -H "Content-Type: application/json" \
@@ -80,12 +86,16 @@ Errores: `404` fuente inexistente, `403` capacidad deshabilitada
 
 ## Tools MCP
 
+**Código:** `rag_agent_tool/agent/tools.py::rag_reingest`, `rag_agent_tool/agent/tools.py::rag_scrape`.
+
 - `rag_reingest(source?)`: reindexa una fuente o todas las almacenadas. Sin fuente,
   si la colección está vacía intenta indexar `RAG_SOURCES_DIR`.
 - `rag_scrape(url, max_depth?, max_pages?, save?, ingest?)`: crawling BFS del mismo
   dominio; requiere `RAG_ALLOW_SCRAPING=true`.
 
 ## Scraping BFS
+
+**Código:** `rag_agent_tool/ingestion/scraping/crawler.py::iter_pages`, `rag_agent_tool/ingestion/scrape.py::scrape`.
 
 `ingestion/scraping/crawler.py` recorre en anchura desde la URL semilla, limita la
 profundidad y el número de páginas y descarta enlaces de otros dominios. Por cada
@@ -98,6 +108,8 @@ El timeout por página es `RAG_SCRAPING_TIMEOUT` y el User-Agent
 `RAG_SCRAPING_USER_AGENT`.
 
 ## Configuración
+
+**Código:** `config/settings.py::Settings`.
 
 | Variable | Uso |
 |---|---|
@@ -114,6 +126,8 @@ El timeout por página es `RAG_SCRAPING_TIMEOUT` y el User-Agent
 Detalle completo en [`configuration.md`](configuration.md).
 
 ## Chunking semántico
+
+**Código:** `rag_agent_tool/ingestion/semantic_chunking.py::semantic_chunk_text`.
 
 `ingestion/semantic_chunking.py` ofrece `semantic_chunk_text(...)`. Sin embedder
 delega en el chunking determinista; con un embedder corta en las fronteras donde

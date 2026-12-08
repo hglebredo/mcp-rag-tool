@@ -20,16 +20,79 @@ from __future__ import annotations
 from typing import Any, Callable, Optional
 
 from config.settings import get_settings
+from db import session_set as _session_set
 from rag_agent_tool.agent.hitl import HitlAction, HumanDecision, PendingApproval
-from rag_agent_tool.generation.generator import answer as _default_answer
+from rag_agent_tool.generation.generation import Generator as _default_generator
 from rag_agent_tool.observability.logging import get_logger
 from rag_agent_tool.retrieval.retrieve import retrieve as _default_retrieve
 from rag_agent_tool.utils.llm import chat_completion as _default_chat
 
 logger = get_logger(__name__)
 
-# Señal de que el juez considera la respuesta insuficiente.
-_INSUFFICIENT_MARKER = "No encontré información suficiente"
+# Respuesta canónica del generador cuando el contexto no responde la pregunta.
+_INSUFFICIENT_TEXT = "No encontré información suficiente en las fuentes para responder."
+
+# Categorías de transitoriedad para degradar según la causa, no por texto.
+class TransientKind:
+    NO_EVIDENCE = "no_evidence"   # el contexto no responde la pregunta
+    RATE_LIMIT = "rate_limit"    # 429 / rate limit: reintentar
+    SERVER = "server"            # 5xx: reintentar
+    TIMEOUT = "timeout"          # límite de tiempo: reintentar
+    INVALID = "invalid"          # argumento/JSON inválido: no reintentar
+
+
+def classify_transient(exc: Exception) -> TransientKind:
+    """Clasifica un error de transporte en una causa de degradación.
+
+    La detección se basa en el *tipo* de excepción y en marcadores del mensaje
+    (no en una comparación literal de texto), así que tolera variantes de
+    redacción de los proveedores.
+    """
+    from rag_agent_tool.utils.retry import TRANSIENT_MARKERS, is_transient
+
+    if isinstance(exc, (ValueError, TypeError, KeyError)):
+        return TransientKind.INVALID
+    if isinstance(exc, TimeoutError):
+        return TransientKind.TIMEOUT
+    if is_transient(exc):
+        if any(m in str(exc).lower() for m in ("503", "502", "500")):
+            return TransientKind.SERVER
+        return TransientKind.RATE_LIMIT
+    return TransientKind.NO_EVIDENCE
+
+
+def _history_with_answer(
+    history: list[dict[str, str]] | None,
+    question: str,
+    answer_text: str,
+) -> list[dict[str, str]]:
+    """Añade el turno usuario/asistente al historial previo."""
+    turns = list(history or [])
+    if question:
+        turns.append({"role": "user", "content": question})
+    turns.append({"role": "assistant", "content": answer_text})
+    return turns
+
+
+def _persist_session(session_id: str | None, turns: list[dict[str, str]]) -> None:
+    """Persiste los turnos si RAG_SESSION_ENABLED=true. Nunca rompe la respuesta."""
+    if not session_id:
+        return
+    settings = get_settings()
+    if not getattr(settings, "session_enabled", False):
+        return
+    max_turns = int(getattr(settings, "session_max_turns", 0) or 0)
+    trimmed = turns[-max_turns:] if max_turns > 0 else turns
+    try:
+        _session_set(session_id, trimmed)
+    except Exception as exc:  # noqa: BLE001 - la sesión es best-effort
+        logger.warning(
+            "session.persist_failed",
+            extra={
+                "session_id": session_id,
+                "error": f"{type(exc).__name__}: {exc}",
+            },
+        )
 
 
 # ── Juez y reescritura ─────────────────────────────────────────────────
@@ -42,7 +105,7 @@ def _grade(
     """Devuelve True si la respuesta es insuficiente (debe seguir el bucle)."""
     if grade_fn is not None:
         return grade_fn(answer_text)
-    return _INSUFFICIENT_MARKER in answer_text
+    return _INSUFFICIENT_TEXT in answer_text
 
 
 def _rewrite_query(
@@ -117,7 +180,7 @@ def rag_answer_agentic(
     hitl_on = settings.agentic_hitl if hitl is None else hitl
 
     retrieve = retrieve_fn or _default_retrieve
-    answer = answer_fn or _default_answer
+    answer = answer_fn or _default_generator().answer
 
     current_question = question
     last_result: Optional[dict[str, Any]] = None
@@ -147,21 +210,22 @@ def rag_answer_agentic(
         insufficient = _grade(answer_text, grade_fn=grade_fn)
 
         if not insufficient or step == steps_limit:
+            final_history = _history_with_answer(history, question, answer_text)
             final = {
                 "session_id": session_id,
-                "history": [
-                    *history,
-                    {"role": "user", "content": question},
-                    {"role": "assistant", "content": answer_text},
-                ],
+                "history": final_history,
                 "agentic": {
                     "enabled": True,
                     "steps": step,
                     "final_query": current_question,
                     "degraded": insufficient and step == steps_limit,
+                    "message": _INSUFFICIENT_TEXT
+                    if insufficient and step == steps_limit
+                    else None,
                 },
             }
             last_result.update(final)
+            _persist_session(session_id, final_history)
             return last_result
 
         current_question = _rewrite_query(
@@ -176,6 +240,7 @@ def rag_answer_agentic(
         # HITL: pausa antes de generar la respuesta final.
         pending = PendingApproval(
             action=HitlAction.ANSWER,
+            session_id=session_id,
             question=question,
             query=current_question,
             source=source,
@@ -199,9 +264,18 @@ def rag_answer_agentic(
             "session": history,
         }
 
-    # Salvaguarda: nunca se sale del bucle sin devolver.
-    assert last_result is not None
-    return last_result
+    # Degradación: el bucle agotó los pasos sin converger. Se devuelve una
+    # respuesta honesta en lugar de asumir que algo falló (el assert anterior
+    # era una salvaguarda de desarrollo que rompería en producción).
+    degraded_result = dict(last_result)
+    degraded_result["agentic"] = {
+        **(degraded_result.get("agentic") or {}),
+        "degraded": True,
+        "message": _INSUFFICIENT_TEXT,
+    }
+    if degraded_result.get("answer"):
+        degraded_result["answer"] = _INSUFFICIENT_TEXT
+    return degraded_result
 
 
 def resume_agentic(
@@ -238,6 +312,7 @@ def resume_agentic(
     retrieval_steps = sum(1 for s in pending.steps if s.get("step") == "retrieve")
     base = {
         "agentic": True,
+        "session_id": pending.session_id,
         "question": question,
         "query": pending.query,
         "approved": decision.approved,
@@ -250,13 +325,19 @@ def resume_agentic(
     if not decision.approved:
         return {**base, "answer": None, "rejected": True}
 
+    updated_history = _history_with_answer(
+        pending.history, question, decision.edited_answer or ""
+    )
     if decision.edited_answer is not None:
         chunks = (
             decision.edited_chunks if decision.edited_chunks is not None else pending.chunks
         )
+        _persist_session(pending.session_id, updated_history)
         return {
             **base,
             "answer": decision.edited_answer,
+            "history": updated_history,
+            "session": updated_history,
             "rejected": False,
             "sources": sorted({c.get("source", "") for c in chunks if c.get("source")}),
             "context_chunks": len(chunks),
@@ -264,12 +345,12 @@ def resume_agentic(
         }
 
     chunks = decision.edited_chunks if decision.edited_chunks is not None else pending.chunks
-    answer = answer_fn or _default_answer
-    updated_history = list(pending.history or [])
-    if question:
-        updated_history.append({"role": "user", "content": question})
+    answer = answer_fn or _default_generator().answer
     result = answer(question, top_k=pending.top_k, source=pending.source, chunks=chunks)
-    updated_history.append({"role": "assistant", "content": result.get("answer", "")})
+    updated_history = _history_with_answer(
+        pending.history, question, result.get("answer", "")
+    )
+    _persist_session(pending.session_id, updated_history)
     result = {**result, **base, "rejected": False}
     result["history"] = updated_history
     result["session"] = updated_history
@@ -292,14 +373,16 @@ def converse(
     settings = get_settings()
     history = history or []
     if not settings.agentic_enabled:
-        result = _default_answer(question, top_k=top_k, source=source)
+        result = _default_generator().answer(question, top_k=top_k, source=source)
+        turns = _history_with_answer(history, question, result.get("answer", ""))
         result.update(
             {
                 "session_id": session_id,
-                "history": [*history, {"role": "user", "content": question}],
+                "history": turns,
                 "agentic": {"enabled": False, "steps": 1},
             }
         )
+        _persist_session(session_id, turns)
         return result
 
     return rag_answer_agentic(

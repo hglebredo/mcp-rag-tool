@@ -13,7 +13,7 @@ from docx import Document
 try:
     from pypdf import PdfReader
 except ImportError:  # compatibilidad con instalaciones antiguas
-    from PyPDF2 import PdfReader
+    from PyPDF2 import PdfReader  # type: ignore[no-redef]
 
 from config.settings import get_settings
 
@@ -70,7 +70,12 @@ def source_format(source: str) -> str:
 
 
 def _load_text(path: Path) -> str:
-    return path.read_text(encoding="utf-8-sig", errors="ignore")
+    """Lee texto en UTF-8 (con BOM) y cae a latin-1 si hay bytes inválidos."""
+    data = path.read_bytes()
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("latin-1")
 
 
 def _load_pdf_reader(reader: PdfReader) -> str:
@@ -106,20 +111,21 @@ def _dataframe_to_text(dataframe) -> str:
 def _load_csv(path: Path) -> str:
     import pandas as pd
 
-    last_error: Exception | None = None
-    for encoding in ("utf-8-sig", "latin-1"):
-        try:
-            dataframe = pd.read_csv(
-                path,
-                dtype=str,
-                keep_default_na=False,
-                encoding=encoding,
-            )
-            return _dataframe_to_text(dataframe)
-        except UnicodeDecodeError as exc:
-            last_error = exc
-    assert last_error is not None
-    raise last_error
+    try:
+        dataframe = pd.read_csv(
+            path,
+            dtype=str,
+            keep_default_na=False,
+            encoding="utf-8-sig",
+        )
+    except UnicodeDecodeError:
+        dataframe = pd.read_csv(
+            path,
+            dtype=str,
+            keep_default_na=False,
+            encoding="latin-1",
+        )
+    return _dataframe_to_text(dataframe)
 
 
 def _load_excel(path: Path) -> str:

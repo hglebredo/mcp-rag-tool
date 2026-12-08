@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 from typing import Any
 
@@ -9,6 +10,12 @@ from config.settings import get_settings
 from rag_agent_tool.ingestion.ingest import ingest_text
 from rag_agent_tool.ingestion.loaders import is_url
 from rag_agent_tool.ingestion.scraping.crawler import iter_pages
+
+
+def _page_filename(url: str) -> str:
+    """Nombre estable y único por URL (evita que dos páginas se sobrescriban)."""
+    digest = hashlib.sha256(url.encode("utf-8")).hexdigest()[:12]
+    return f"page-{digest}.txt"
 
 
 def scrape(
@@ -58,7 +65,7 @@ def scrape(
         text = page["text"]
         item["chars"] = len(text)
         if save:
-            path = save_dir / f"page-{len(pages) + 1}.txt"
+            path = save_dir / _page_filename(page["url"])
             path.write_text(text, encoding="utf-8")
             item["saved_path"] = str(path)
         if ingest:
