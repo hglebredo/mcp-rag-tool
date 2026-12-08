@@ -4,6 +4,8 @@ El proyecto incluye un `Dockerfile` único (base `python:3.12-slim`) y un
 `docker-compose.yml` que orquesta PostgreSQL/pgvector y las capas por
 comando.
 
+**Código:** `docker-compose.yml`, `api/app.py::lifespan`, `db/session.py::init_db`.
+
 ## Puertos
 
 | Servicio | Puerto host | Comentario |
@@ -47,6 +49,8 @@ Todas las variables se configuran en `.env` (ver
 [`configuration.md`](configuration.md)).
 
 ## Migraciones
+
+**Código:** `db/session.py::init_db`, `api/app.py::lifespan`.
 
 Al levantar el stack, el lifespan de la API (`api/app.py`) ejecuta
 `db.init_db()`, que crea la extensión `pgvector` y las tablas base

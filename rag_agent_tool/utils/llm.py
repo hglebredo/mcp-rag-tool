@@ -11,7 +11,13 @@ from config.settings import get_settings
 from rag_agent_tool.utils.retry import with_retry
 
 
-def get_llm_client(*, for_embeddings: bool = False) -> OpenAI:
+# Cliente reutilizado por configuración. chat y embeddings pueden tener URLs,
+# keys y timeouts distintos, así que el cache se clavea por la firma completa
+# (no por un único cliente global).
+_CLIENT_CACHE: dict[tuple[str, str, float, bool], OpenAI] = {}
+
+
+def _client_cache_key(for_embeddings: bool) -> tuple[str, str, float, bool]:
     settings = get_settings()
     if for_embeddings:
         base_url = settings.embedding_base_url or settings.llm_base_url
@@ -21,10 +27,29 @@ def get_llm_client(*, for_embeddings: bool = False) -> OpenAI:
         base_url = settings.llm_base_url
         api_key = settings.llm_api_key or "ollama"
         timeout = settings.llm_timeout_seconds
-    kwargs: dict[str, Any] = {"api_key": api_key, "timeout": timeout}
-    if base_url:
-        kwargs["base_url"] = base_url
-    return OpenAI(**kwargs)
+    return (base_url or "", api_key or "", timeout, for_embeddings)
+
+
+def get_llm_client(*, for_embeddings: bool = False) -> OpenAI:
+    """Devuelve un cliente OpenAI reutilizado para una configuración dada.
+
+    Un cliente se crea por combinación de configuración y se reutiliza entre
+    llamadas (evita reconstruirlo en cada embed/chat), pero chat y embeddings
+    siguen teniendo sus propios clientes cuando sus parámetros difieren.
+    """
+    settings = get_settings()
+    key = _client_cache_key(for_embeddings)
+    cached = _CLIENT_CACHE.get(key)
+    if cached is None:
+        base_url = key[0]
+        api_key = key[1]
+        timeout = key[2]
+        kwargs: dict[str, Any] = {"api_key": api_key, "timeout": timeout}
+        if base_url:
+            kwargs["base_url"] = base_url
+        cached = OpenAI(**kwargs)
+        _CLIENT_CACHE[key] = cached
+    return cached
 
 
 def embed_texts(texts: list[str]) -> list[list[float]]:
@@ -98,16 +123,17 @@ def parse_json_object(raw: str) -> dict:
 def chat_json(
     prompt: str,
     *,
-    model: str | None = None,
     chat: ChatFn | None = None,
     component: str = "llm",
 ) -> dict:
-    """Pedir una respuesta JSON, usando ``chat`` como transporte si se inyecta."""
-    if chat is not None:
-        return parse_json_object(chat(prompt))
-    # El juez usa RAG_JUDGE_MODEL por defecto.
-    raw = chat_completion(
-        [{"role": "user", "content": prompt}],
-        model=model or get_settings().judge_model,
-    )
-    return parse_json_object(raw)
+    """Extrae un objeto JSON de la respuesta del juez.
+
+    El transporte ``chat`` es obligatorio: sin él no hay forma de juzgar
+    sin llamar al LLM real, así que se lanza ``ValueError`` en lugar de
+    intentar una llamada de red implícita.
+    """
+    if chat is None:
+        raise ValueError(
+            "chat transport is required: pasa un callable `chat` para juzgar"
+        )
+    return parse_json_object(chat(prompt))

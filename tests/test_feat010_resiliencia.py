@@ -69,20 +69,30 @@ def test_settings_read_resilience_variables(settings_env):
     assert settings.embedding_timeout_seconds == 7.0
 
 
-def test_get_llm_client_applies_provider_timeouts(monkeypatch):
-    captured: dict = {}
+def test_get_llm_client_reuses_per_configuration(monkeypatch):
+    """Un cliente se reutiliza por configuración; chat y embeddings difieren."""
+    created: list[dict] = []
 
     class FakeOpenAI:
         def __init__(self, **kwargs):
-            captured.update(kwargs)
+            created.append(kwargs)
 
     monkeypatch.setattr("rag_agent_tool.utils.llm.OpenAI", FakeOpenAI)
-    from rag_agent_tool.utils.llm import get_llm_client
+    from rag_agent_tool.utils.llm import _CLIENT_CACHE, get_llm_client
 
-    get_llm_client()
-    assert captured["timeout"] == 120.0
-    get_llm_client(for_embeddings=True)
-    assert captured["timeout"] == 60.0
+    # Aísla el cache de clientes del resto de la suite (otro test puede haber
+    # rellenado el cache con un cliente falso de una configuración distinta).
+    _CLIENT_CACHE.clear()
+
+    client_chat = get_llm_client()
+    client_chat_again = get_llm_client()  # reutiliza el mismo cliente
+    assert client_chat is client_chat_again
+    assert created[0]["timeout"] == 120.0
+
+    # Embeddings: configuración distinta (timeout 60), cliente propio.
+    client_emb = get_llm_client(for_embeddings=True)
+    assert client_emb is not client_chat
+    assert created[1]["timeout"] == 60.0
 
 
 def test_chat_completion_retries_transient_errors(monkeypatch):

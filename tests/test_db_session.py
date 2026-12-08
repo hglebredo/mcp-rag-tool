@@ -1,80 +1,24 @@
-"""Persistencia de sesiones: upsert, lectura y estadísticas sin BD real."""
+"""Persistencia de sesiones y purga de caché sin BD real."""
 
 from __future__ import annotations
 
-from contextlib import contextmanager
-
 from sqlalchemy.dialects import postgresql
 
+import db.cache_repo as cache_repo
 import db.session as db_session
-
-
-class FakeSession:
-    def __init__(self, rows=None, scalar=None, has_scalar=False):
-        self.statements = []
-        self.rows = rows or []
-        self.scalar = scalar
-        self.has_scalar = has_scalar
-
-    def execute(self, statement):
-        self.statements.append(statement)
-        if self.has_scalar:
-            return _ScalarResult(self.scalar)
-        return _RowsResult(self.rows)
-
-
-class _ScalarResult:
-    def __init__(self, value):
-        self.value = value
-
-    def scalar_one(self):
-        return self.value
-
-    def scalar_one_or_none(self):
-        return self.value
-
-
-class _RowsResult:
-    def __init__(self, rows):
-        self.rows = rows
-
-    def all(self):
-        return self.rows
-
-    def scalars(self):
-        return self
-
-
-def _patch(monkeypatch, session):
-    @contextmanager
-    def fake_scope(*args, **kwargs):
-        yield session
-
-    monkeypatch.setattr(db_session, "init_db", lambda *a, **k: None)
-    monkeypatch.setattr(db_session, "session_scope", fake_scope)
-    return session
-
-
-class _Result:
-    def __init__(self, rowcount=0):
-        self.rowcount = rowcount
+from tests.fakes import FakeResult, FakeSession, install_fake_session
 
 
 class _DeleteSession(FakeSession):
-    def __init__(self):
-        super().__init__()
-        self.rowcount = 0
-
     def execute(self, statement):
         self.statements.append(statement)
-        self.rowcount = 2
-        return _Result(2)
+        return FakeResult(rowcount=2)
 
 
 def test_cache_purge_deletes_all(monkeypatch):
-    session = _patch(monkeypatch, _DeleteSession())
+    session = install_fake_session(monkeypatch, _DeleteSession(), cache_repo)
 
-    deleted = db_session.cache_purge()
+    deleted = cache_repo.purge()
 
     assert deleted == 2
     compiled = str(session.statements[0].compile(dialect=postgresql.dialect()))
@@ -82,9 +26,9 @@ def test_cache_purge_deletes_all(monkeypatch):
 
 
 def test_cache_purge_with_prefix_filters(monkeypatch):
-    session = _patch(monkeypatch, _DeleteSession())
+    session = install_fake_session(monkeypatch, _DeleteSession(), cache_repo)
 
-    deleted = db_session.cache_purge(prefix="gen:")
+    deleted = cache_repo.purge(prefix="gen:")
 
     assert deleted == 2
     stmt = session.statements[0]
@@ -97,7 +41,7 @@ def test_cache_purge_with_prefix_filters(monkeypatch):
 
 
 def test_session_set_upserts_state(monkeypatch):
-    session = _patch(monkeypatch, FakeSession())
+    session = install_fake_session(monkeypatch, FakeSession(), db_session)
 
     db_session.session_set("s1", [{"role": "user", "content": "hola"}])
 
@@ -116,13 +60,17 @@ def test_session_get_returns_turns(monkeypatch):
         def __init__(self):
             self.state = {"turns": [{"role": "user", "content": "hola"}]}
 
-    _patch(monkeypatch, FakeSession(scalar=Row(), has_scalar=True))
+    install_fake_session(
+        monkeypatch, FakeSession(scalar=Row(), has_scalar=True), db_session
+    )
 
     assert db_session.session_get("s1") == [{"role": "user", "content": "hola"}]
 
 
 def test_session_get_returns_none_when_missing(monkeypatch):
-    _patch(monkeypatch, FakeSession(scalar=None, has_scalar=True))
+    install_fake_session(
+        monkeypatch, FakeSession(scalar=None, has_scalar=True), db_session
+    )
 
     assert db_session.session_get("missing") is None
 
@@ -136,14 +84,14 @@ def test_session_stats_counts_sessions_and_turns(monkeypatch):
         def execute(self, statement):
             self.statements.append(statement)
             if "count" in str(statement).lower():
-                return _ScalarResult(2)
-            return _RowsResult(
+                return FakeResult(scalar=2)
+            return FakeResult(
                 [
                     Row([{"role": "user"}, {"role": "assistant"}]),
                     Row([{"role": "user"}]),
                 ]
             )
 
-    _patch(monkeypatch, StatsSession())
+    install_fake_session(monkeypatch, StatsSession(), db_session)
 
     assert db_session.session_stats() == {"active_sessions": 2, "total_turns": 3}

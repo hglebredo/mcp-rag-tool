@@ -7,59 +7,16 @@ formateador incluye ``request_id`` del contexto (ver ``context.py``).
 
 from __future__ import annotations
 
-import json
 import logging
 import sys
-from datetime import datetime, timezone
 
 from config.settings import get_settings
 from rag_agent_tool.observability.async_logging import setup_async_logging
-from rag_agent_tool.observability.context import get_request_id
-
-# Atributos estándar de LogRecord: todo lo demás en record.__dict__ es "extra".
-_STANDARD_ATTRS = frozenset(
-    logging.LogRecord("", 0, "", 0, "", (), None).__dict__
-) | {"message", "asctime", "taskName", "request_id"}
-
-
-class ContextFilter(logging.Filter):
-    """Inyecta el request-id del contexto en cada registro."""
-
-    def filter(self, record: logging.LogRecord) -> bool:
-        record.request_id = get_request_id() or "-"  # type: ignore[attr-defined]
-        return True
-
-
-class JsonFormatter(logging.Formatter):
-    """Un evento JSON por línea: ts, level, logger, msg, request_id + extras."""
-
-    def format(self, record: logging.LogRecord) -> str:
-        payload: dict[str, object] = {
-            "ts": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
-            "level": record.levelname,
-            "logger": record.name,
-            "msg": record.getMessage(),
-            "request_id": getattr(record, "request_id", None) or get_request_id() or "-",
-        }
-        for key, value in record.__dict__.items():
-            if key not in _STANDARD_ATTRS and not key.startswith("_"):
-                payload[key] = value
-        if record.exc_info:
-            payload["exc"] = self.formatException(record.exc_info)
-        return json.dumps(payload, ensure_ascii=False, default=str)
-
-
-class TextFormatter(logging.Formatter):
-    """Formato legible para desarrollo: añade los extras como ``key=value``."""
-
-    def format(self, record: logging.LogRecord) -> str:
-        base = super().format(record)
-        extras = " ".join(
-            f"{key}={value}"
-            for key, value in record.__dict__.items()
-            if key not in _STANDARD_ATTRS and not key.startswith("_")
-        )
-        return f"{base} | {extras}" if extras else base
+from rag_agent_tool.observability.context import (
+    ContextFilter,
+    JsonFormatter,
+    TextFormatter,
+)
 
 
 _initialized = False

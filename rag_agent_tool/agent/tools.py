@@ -183,7 +183,7 @@ def rag_status() -> dict[str, Any]:
 def _database_status(collection: str) -> dict[str, Any]:
     from sqlalchemy import text
 
-    from db.session import get_engine
+    from db import get_engine
 
     try:
         with get_engine().connect() as conn:

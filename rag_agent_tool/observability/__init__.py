@@ -5,8 +5,6 @@ from __future__ import annotations
 from rag_agent_tool.observability.async_logging import (
     AsyncLogManager,
     ContextInjectorFilter,
-    JsonFormatter as AsyncJsonFormatter,
-    TextFormatter as AsyncTextFormatter,
     get_logger as async_get_logger,
     reset_ip,
     reset_operation,
@@ -36,7 +34,6 @@ from rag_agent_tool.observability.metrics import (
     ERRORS,
     OPERATIONS,
     OPERATION_LATENCY,
-    track_op,
 )
 from rag_agent_tool.observability.metrics import render_metrics
 
@@ -49,8 +46,6 @@ __all__ = [
     "ContextInjectorFilter",
     "JsonFormatter",
     "TextFormatter",
-    "AsyncJsonFormatter",
-    "AsyncTextFormatter",
     "get_logger",
     "get_request_id",
     "new_request_id",

@@ -1,17 +1,27 @@
-"""Inicialización de base de datos y sesiones SQLAlchemy."""
+"""Inicialización de base de datos y sesiones SQLAlchemy.
+
+Este módulo es el punto de entrada que los tests importan con::
+    import db.session as db_session
+y pueden monkeypatchear ``session_scope`` y ``init_db`` a través de
+``install_fake_session`` de ``tests.fakes``.
+
+La lógica real de motor/fábrica pasó a ``db.engine``, pero este módulo
+mantiene compatibilidad con el API antiguo para que los tests y los imports
+``from db.session import ...`` sigan funcionando sin cambios.
+"""
 
 from __future__ import annotations
 
 from contextlib import contextmanager
 from typing import Any, Iterator
 
-from sqlalchemy import create_engine, delete, func, select, text
+from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from config.settings import get_settings
-from db.models import Base, CacheEntry, SessionState, utcnow
+from db.models import Base, SessionState, utcnow
 
 _ENGINES: dict[str, Engine] = {}
 _SESSIONMAKERS: dict[str, sessionmaker[Session]] = {}
@@ -51,6 +61,7 @@ def init_db(database_url: str | None = None) -> None:
 
 @contextmanager
 def session_scope(database_url: str | None = None) -> Iterator[Session]:
+    """Contexto de sesión: commit en éxito, rollback en excepción, close al final."""
     session = get_sessionmaker(database_url)()
     try:
         yield session
@@ -68,34 +79,6 @@ def reset_db_state() -> None:
     _ENGINES.clear()
     _SESSIONMAKERS.clear()
     _INITIALIZED.clear()
-
-
-def cache_stats() -> dict[str, Any]:
-    """Estadísticas de la caché: entradas y total de hits."""
-    init_db()
-    with session_scope() as session:
-        total = session.execute(
-            select(func.count()).select_from(CacheEntry)
-        ).scalar_one()
-        hits = session.execute(
-            select(func.coalesce(func.sum(CacheEntry.hits), 0))
-        ).scalar_one()
-    return {"entries": int(total or 0), "total_hits": int(hits or 0)}
-
-
-def cache_purge(prefix: str | None = None) -> int:
-    """Borra la caché completa o solo las claves con ``prefix``.
-
-    Returns:
-        Número de filas eliminadas.
-    """
-    init_db()
-    with session_scope() as session:
-        stmt = delete(CacheEntry)
-        if prefix:
-            stmt = stmt.where(CacheEntry.key.like(f"{prefix}%"))
-        result = session.execute(stmt)
-    return int(result.rowcount or 0)
 
 
 def session_set(session_id: str, turns: list[dict[str, Any]]) -> None:

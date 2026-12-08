@@ -45,7 +45,7 @@ class FakeGenerator:
 
 
 def test_grade_detects_insufficient_answer():
-    assert _grade("No encontré información suficiente en las fuentes.") is True
+    assert _grade("No encontré información suficiente en las fuentes para responder.") is True
     assert _grade("La respuesta es clara aquí.") is False
 
 
@@ -261,7 +261,7 @@ def test_rag_answer_agentic_rewrites_and_stops_at_limit():
     def fake_answer(question, *, top_k=None, source=None, chunks=None):
         calls["answer"] += 1
         return {
-            "answer": "No encontré información suficiente en las fuentes.",
+            "answer": "No encontré información suficiente en las fuentes para responder.",
             "sources": [],
             "context_chunks": chunks or [],
             "model": "m",
@@ -287,6 +287,48 @@ def test_rag_answer_agentic_rewrites_and_stops_at_limit():
     assert result["agentic"]["steps"] == 2
     assert result["agentic"]["degraded"] is True  # límite alcanzado sin éxito
     assert result["agentic"]["final_query"] == "reescrita (1)"
+    # La degradación devuelve una respuesta honesta, no un AssertError.
+    assert result["answer"] == "No encontré información suficiente en las fuentes para responder."
+
+
+def test_grade_uses_insufficient_text():
+    from rag_agent_tool.agent.agentic import _grade
+
+    assert _grade("No encontré información suficiente en las fuentes para responder.") is True
+    assert _grade("La respuesta es clara aquí.") is False
+
+
+def test_degrade_returns_message_when_loop_exhausted(monkeypatch):
+    """El bucle agotado devuelve una respuesta degradada, no se lanza."""
+
+    def fake_answer(question, *, top_k=None, source=None, chunks=None):
+        return {
+            "answer": "algo",
+            "sources": [],
+            "context_chunks": chunks or [],
+            "model": "m",
+            "temperature": 0.0,
+        }
+
+    monkeypatch.setattr(
+        "rag_agent_tool.agent.agentic._default_generator", lambda: type("G", (), {"answer": fake_answer})()
+    )
+    # Nunca converge: el judge marca siempre como insuficiente.
+    result = rag_answer_agentic(
+        "¿q?",
+        retrieve_fn=lambda q, *, top_k=None, source=None: [make_chunk()],
+        answer_fn=lambda q, *, top_k=None, source=None, chunks=None: {
+            "answer": "No encontré información suficiente en las fuentes para responder.",
+            "sources": [],
+            "context_chunks": chunks or [],
+            "model": "m",
+            "temperature": 0.0,
+        },
+        max_steps=1,
+    )
+    assert result["agentic"]["degraded"] is True
+    assert result["agentic"]["message"] == "No encontré información suficiente en las fuentes para responder."
+    assert result["answer"] == "No encontré información suficiente en las fuentes para responder."
 
 
 def test_rag_answer_agentic_injects_chunks_into_answer():

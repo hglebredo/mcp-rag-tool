@@ -10,16 +10,12 @@ import json
 from datetime import datetime, timezone
 
 from sqlalchemy import Column, DateTime, Float, Integer, String, Text
-from sqlalchemy.orm import DeclarativeBase
 
-from db.session import get_engine, get_sessionmaker
-
-
-class EvalBase(DeclarativeBase):
-    pass
+from db.models import Base
+from db import get_engine, get_sessionmaker
 
 
-class RagEvalRun(EvalBase):
+class RagEvalRun(Base):
     __tablename__ = "rag_eval_runs"
 
     id = Column(Integer, primary_key=True, autoincrement=True)

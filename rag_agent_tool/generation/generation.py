@@ -16,13 +16,9 @@ import hashlib
 import re
 from typing import Any
 
-from sqlalchemy import delete, select
-from sqlalchemy.dialects.postgresql import insert
-
-from config.settings import get_settings
-from db.models import CacheEntry
-from db.session import init_db, session_scope
-from rag_agent_tool.generation.prompt import build_messages
+from config.settings import get_settings, llm_cfg
+from db.cache_repo import get as cache_get, set as cache_set
+from rag_agent_tool.generation.prompt import build_messages_with_context
 from rag_agent_tool.observability.logging import get_logger
 from rag_agent_tool.retrieval.retrieve import retrieve
 from rag_agent_tool.utils.llm import chat_completion
@@ -58,47 +54,14 @@ class Generator:
         return cls._instance
 
     # ── caché ──────────────────────────────────────────────────────────
+    # Delega en la caché compartida (rag_agent_tool.retrieval.cache); el punto
+    # de reentrada para tests es _cache_get/_cache_set (patcheables por test).
 
     def _cache_get(self, key: str) -> dict[str, Any] | None:
-        settings = get_settings()
-        if not settings.cache_enabled:
-            return None
-        init_db()
-        with session_scope() as session:
-            row = session.execute(
-                select(CacheEntry).where(CacheEntry.key == key)
-            ).scalar_one_or_none()
-        if row is None:
-            return None
-        from datetime import datetime, timezone
-
-        if row.expires_at and row.expires_at < datetime.now(timezone.utc):
-            init_db()
-            with session_scope() as session:
-                session.execute(delete(CacheEntry).where(CacheEntry.key == key))
-            return None
-        return row.value
+        return cache_get(key)
 
     def _cache_set(self, key: str, value: dict[str, Any]) -> None:
-        settings = get_settings()
-        if not settings.cache_enabled:
-            return
-        from datetime import datetime, timedelta, timezone
-
-        expires_at = datetime.now(timezone.utc) + timedelta(
-            seconds=settings.cache_ttl_seconds
-        )
-        init_db()
-        with session_scope() as session:
-            stmt = (
-                insert(CacheEntry)
-                .values(key=key, value=value, hits=0, expires_at=expires_at)
-                .on_conflict_do_update(
-                    constraint="cache_pkey",
-                    set_=dict(value=value, expires_at=expires_at),
-                )
-            )
-            session.execute(stmt)
+        cache_set(key, value)
 
     # ── API pública ────────────────────────────────────────────────────
 
@@ -152,17 +115,16 @@ class Generator:
                 cached["cached"] = True
                 return cached
 
-        text = chat_completion(
-            build_messages(question, chunks), temperature=temperature
-        )
+        messages, prepared = build_messages_with_context(question, chunks)
+        text = chat_completion(messages, temperature=temperature)
         used_indices = sorted({int(n) for n in _CITATION.findall(text)})
-        used_indices = [i for i in used_indices if 1 <= i <= len(chunks)]
+        used_indices = [i for i in used_indices if 1 <= i <= len(prepared)]
         sources = [
             {
                 "index": i,
-                "source": chunks[i - 1]["source"],
-                "score": chunks[i - 1]["score"],
-                "chunk_id": chunks[i - 1]["id"],
+                "source": prepared[i - 1]["source"],
+                "score": prepared[i - 1]["score"],
+                "chunk_id": prepared[i - 1]["id"],
             }
             for i in used_indices
         ]
@@ -170,7 +132,7 @@ class Generator:
             "question": question,
             "answer": text,
             "sources": sources,
-            "context_chunks": chunks,
+            "context_chunks": prepared,
             "model": settings.llm_model,
             "cached": False,
             "temperature": temperature,

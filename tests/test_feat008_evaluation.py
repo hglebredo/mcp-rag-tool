@@ -17,43 +17,15 @@ from rag_agent_tool.evaluation.metrics import (
     hallucination_count,
     recall_at_k,
 )
-
-
-class FakeChat:
-    """Transporte LLM que devuelve respuestas JSON controladas por test.
-
-    Si se pasa ``responses=[...]`` se consumen las respuestas en orden.
-    Si no, responde con veredictos constantes (verdict 1 por defecto).
-    """
-
-    def __init__(self, *, verdicts: bool = True, responses: list[str] | None = None):
-        if responses is not None:
-            self._responses = list(responses)
-        else:
-            self._constant = True
-            self._verdict = 1 if verdicts else 0
-            self._responses = None
-
-    def __call__(self, prompt: str) -> str:
-        if self._responses is not None:
-            if not self._responses:
-                raise AssertionError("FakeChat: sin respuestas pre-scripteadas")
-            return self._responses.pop(0)
-        verdicts = ",".join(
-            '{"id": %d, "verdict": %d}' % (i + 1, self._verdict) for i in range(3)
-        )
-        return '{"verdicts": [' + verdicts + "]}"
-
+from tests.fakes import FakeChat
 
 # ---------------------------------------------------------------------------
 # Context Precision@k
 # ---------------------------------------------------------------------------
 
 
-def test_context_precision_all_relevant():
-    result = context_precision_at_k(
-        "q", "resp", ["A", "B", "C"], chat=FakeChat(verdicts=True)
-    )
+def test_context_precision_all_relevant(fake_chat):
+    result = context_precision_at_k("q", "resp", ["A", "B", "C"], chat=fake_chat)
     assert result["score"] == 1.0
     assert result["verdicts"] == [1, 1, 1]
 
@@ -70,22 +42,20 @@ def test_context_precision_partial():
     assert result["verdicts"] == [1, 1, 0]
 
 
-def test_context_precision_empty():
-    result = context_precision_at_k(
-        "q", "resp", [], chat=FakeChat(verdicts=True)
-    )
+def test_context_precision_empty(fake_chat):
+    result = context_precision_at_k("q", "resp", [], chat=fake_chat)
     assert result["score"] == 0.0
     assert result["verdicts"] == []
 
 
 def test_context_precision_requires_chat():
-    with pytest.raises(Exception):
+    with pytest.raises(ValueError):
         context_precision_at_k("q", "resp", ["A"])
 
 
-def test_context_precision_handles_dict_contexts():
+def test_context_precision_handles_dict_contexts(fake_chat):
     result = context_precision_at_k(
-        "q", "resp", [{"text": "A"}, {"text": "B"}], chat=FakeChat(verdicts=True)
+        "q", "resp", [{"text": "A"}, {"text": "B"}], chat=fake_chat
     )
     assert result["score"] == 1.0
 
@@ -126,16 +96,18 @@ def test_recall_at_k():
     assert result["relevant_count"] == 2
 
 
-def test_recall_empty():
-    result = recall_at_k("q", "resp", [], chat=FakeChat(verdicts=True))
-    assert result["score"] == 0.0
-    assert result["relevant_count"] == 0
-
-
-def test_recall_all_relevant():
-    result = recall_at_k("q", "resp", ["A", "B"], chat=FakeChat(verdicts=True))
-    assert result["score"] == 1.0
-    assert result["relevant_count"] == 2
+@pytest.mark.parametrize(
+    ("contexts", "score", "relevant_count"),
+    [
+        ([], 0.0, 0),
+        (["A", "B"], 1.0, 2),
+    ],
+    ids=["empty", "all-relevant"],
+)
+def test_recall_verdicts(contexts, score, relevant_count, fake_chat):
+    result = recall_at_k("q", "resp", contexts, chat=fake_chat)
+    assert result["score"] == score
+    assert result["relevant_count"] == relevant_count
 
 
 # ---------------------------------------------------------------------------
@@ -167,8 +139,8 @@ def test_faithfulness_partial():
     assert result["score"] == pytest.approx(0.5)
 
 
-def test_faithfulness_empty_answer_scores_zero():
-    result = faithfulness("q", "   ", ["A"], chat=FakeChat(verdicts=True))
+def test_faithfulness_empty_answer_scores_zero(fake_chat):
+    result = faithfulness("q", "   ", ["A"], chat=fake_chat)
     assert result["score"] == 0.0
 
 
@@ -198,7 +170,7 @@ def test_answer_relevance_false():
 
 
 def test_answer_relevance_requires_chat():
-    with pytest.raises(Exception):
+    with pytest.raises(ValueError):
         answer_relevance("q", "resp")
 
 
@@ -255,7 +227,7 @@ def test_evaluate_answer_runs_all_metrics():
 
 
 def test_evaluate_answer_requires_chat():
-    with pytest.raises(Exception):
+    with pytest.raises(ValueError):
         evaluate_answer("q", "resp", ["A"])
 
 

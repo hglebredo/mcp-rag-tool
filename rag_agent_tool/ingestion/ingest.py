@@ -10,9 +10,10 @@ from typing import Any
 
 from sqlalchemy import delete
 
-from config.settings import get_settings
-from db.models import CacheEntry, Chunk
-from db.session import init_db, session_scope
+from config.settings import Settings, get_settings
+from db import init_db, session_scope
+from db.cache_repo import invalidate_all
+from db.models import Chunk
 from rag_agent_tool.ingestion.chunking import chunk_text
 from rag_agent_tool.ingestion.dedup import dedup_chunks
 from rag_agent_tool.ingestion.embeddings import embed_chunks
@@ -29,20 +30,16 @@ from rag_agent_tool.observability.logging import get_logger
 logger = get_logger(__name__)
 
 
-def _invalidate_cache(session) -> None:
-    """Cualquier cambio en los chunks invalida la caché de recuperación."""
-    session.execute(delete(CacheEntry))
-
-
 def ingest_text(
     text: str,
     source: str,
     *,
     collection: str | None = None,
     format: str = "text",
+    settings: Settings | None = None,
 ) -> dict[str, Any]:
     """Indexa texto plano de forma idempotente (reemplaza chunks y limpia caché)."""
-    settings = get_settings()
+    settings = settings or get_settings()
     coll = collection or settings.collection_name
     cleaned = preprocess_text(text)
     chunks = dedup_chunks(
@@ -59,7 +56,7 @@ def ingest_text(
         session.execute(
             delete(Chunk).where(Chunk.collection == coll, Chunk.source == source)
         )
-        _invalidate_cache(session)
+        invalidate_all(session=session)
         for index, (content, embedding) in enumerate(
             zip(chunks, embeddings, strict=True)
         ):
@@ -98,35 +95,47 @@ def ingest_text(
     }
 
 
-def ingest_source(source: str, *, collection: str | None = None) -> dict[str, Any]:
+def ingest_source(
+    source: str,
+    *,
+    collection: str | None = None,
+    settings: Settings | None = None,
+) -> dict[str, Any]:
     """Carga una fuente (archivo o URL) y la indexa."""
     if is_url(source):
         text = load_source(source)
     else:
         path = resolve_source_path(source)
         if path.is_dir():
-            return ingest_directory(path, collection=collection)
+            return ingest_directory(path, collection=collection, settings=settings)
         text = load_source(str(path))
     return ingest_text(
         text,
         source,
         collection=collection,
         format=source_format(source),
+        settings=settings,
     )
 
 
-def ingest(source: str, *, collection: str | None = None) -> dict[str, Any]:
+def ingest(
+    source: str,
+    *,
+    collection: str | None = None,
+    settings: Settings | None = None,
+) -> dict[str, Any]:
     """Punto de entrada único: archivo, URL o directorio."""
-    return ingest_source(source, collection=collection)
+    return ingest_source(source, collection=collection, settings=settings)
 
 
 def ingest_directory(
     directory: str | Path | None = None,
     *,
     collection: str | None = None,
+    settings: Settings | None = None,
 ) -> dict[str, Any]:
     """Indexa todos los archivos soportados de un directorio, sin abortar por errores."""
-    settings = get_settings()
+    settings = settings or get_settings()
     coll = collection or settings.collection_name
     root = Path(directory or settings.sources_dir).expanduser()
     files = list_source_files(root)
@@ -135,7 +144,7 @@ def ingest_directory(
     errors: list[dict[str, str]] = []
     for path in files:
         try:
-            details.append(ingest_source(str(path), collection=coll))
+            details.append(ingest_source(str(path), collection=coll, settings=settings))
         except Exception as exc:  # noqa: BLE001 - una fuente no debe abortar el lote
             logger.warning(
                 "ingest.source_failed",
@@ -166,9 +175,10 @@ def reingest(
     *,
     source: str | None = None,
     collection: str | None = None,
+    settings: Settings | None = None,
 ) -> dict[str, Any]:
     """Reindexa una fuente concreta o todas las fuentes ya almacenadas."""
-    settings = get_settings()
+    settings = settings or get_settings()
     coll = collection or settings.collection_name
     if source:
         return ingest(source, collection=coll)

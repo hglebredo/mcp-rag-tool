@@ -6,17 +6,19 @@ import json
 import logging
 import time
 from collections import deque
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, AsyncIterator, Callable, Iterator
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
-from config.settings import get_settings
-from db import cache_purge, cache_stats, session_get, session_stats
+from config.settings import get_settings, retrieval_cfg, cache_cfg
+from db import session_get, session_stats
+from db.cache_repo import purge as cache_purge, stats as cache_stats
 from rag_agent_tool import __version__
-from rag_agent_tool.agent import tools
+from rag_agent_tool.agent import agentic, hitl, tools
 from rag_agent_tool.agent.agentic import converse, rag_answer_agentic
 from rag_agent_tool.ingestion.ingest import ingest
 from rag_agent_tool.ingestion.loaders import SUPPORTED_EXTENSIONS
@@ -33,17 +35,26 @@ from rag_agent_tool.retrieval.retrieve import retrieve
 from rag_agent_tool.retrieval.rerank import rerank
 from rag_agent_tool.server import create_server
 
-settings = get_settings()
-setup_async_logging(
-    level=getattr(logging, settings.log_level.upper(), logging.INFO),
-    log_file=settings.log_file,
-    max_bytes=settings.log_max_bytes,
-    backup_count=settings.log_backup_count,
-    json_format=(settings.log_format.lower() == "json"),
-)
 api_logger = logging.getLogger("rag.api")
 
-app = FastAPI(title="MCP RAG Tool", version=__version__)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    # Usamos app.state.settings para que quede disponible en los endpoints
+    # sin necesidad de llamar a get_settings() en cada handler.
+    st = get_settings()
+    app.state.settings = st
+    setup_async_logging(
+        level=getattr(logging, st.log_level.upper(), logging.INFO),
+        log_file=st.log_file,
+        max_bytes=st.log_max_bytes,
+        backup_count=st.log_backup_count,
+        json_format=(st.log_format.lower() == "json"),
+    )
+    yield
+
+
+app = FastAPI(title="MCP RAG Tool", version=__version__, lifespan=lifespan)
 
 TOOL_FUNCTIONS: dict[str, Callable[..., Any]] = {
     name: getattr(tools, name) for name in tools.TOOL_NAMES
@@ -123,9 +134,11 @@ class AnswerRequest(BaseModel):
     hitl: bool = False
 
 
-def _run(fn: Callable[..., Any], **kwargs: Any) -> dict[str, Any]:
+@contextmanager
+def _http_errors() -> Iterator[None]:
+    """Traduce excepciones de dominio a respuestas HTTP coherentes."""
     try:
-        return fn(**kwargs)
+        yield
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except PermissionError as exc:
@@ -155,10 +168,11 @@ async def status() -> dict[str, Any]:
 @app.get("/sources")
 def sources() -> dict[str, Any]:
     """Formatos soportados y directorio de fuentes (usado para diagnóstico/observabilidad)."""
+    st = get_settings()  # or: st = retrieval_cfg() if only retrieval fields needed
     return {
         "supported_formats": sorted(SUPPORTED_EXTENSIONS),
-        "sources_dir": get_settings().sources_dir,
-        "web_enabled": get_settings().allow_web,
+        "sources_dir": st.sources_dir,
+        "web_enabled": st.allow_web,
     }
 
 
@@ -215,9 +229,10 @@ class SessionRequest(BaseModel):
 @app.get("/cache/stats")
 def cache_stats_endpoint() -> dict[str, Any]:
     """Estadísticas de la caché de BD (entries, total_hits, enabled, ttl_seconds)."""
+    st = get_settings()  # could use cache_cfg() for narrower contract
     stats = cache_stats()
-    stats["enabled"] = get_settings().cache_enabled
-    stats["ttl_seconds"] = get_settings().cache_ttl_seconds
+    stats["enabled"] = st.cache_enabled
+    stats["ttl_seconds"] = st.cache_ttl_seconds
     return stats
 
 
@@ -248,19 +263,20 @@ def sessions_list(request: SessionRequest = Depends()):
 
 @app.post("/ingest")
 def ingest_source(request: IngestRequest) -> dict[str, Any]:
-    return _run(ingest, source=request.source)
+    with _http_errors():
+        return ingest(source=request.source)
 
 
 @app.post("/scrape")
 def scrape_url(request: ScrapeRequest) -> dict[str, Any]:
-    return _run(
-        scrape,
-        url=request.url,
-        max_depth=request.max_depth,
-        max_pages=request.max_pages,
-        save=request.save,
-        ingest=request.ingest,
-    )
+    with _http_errors():
+        return scrape(
+            url=request.url,
+            max_depth=request.max_depth,
+            max_pages=request.max_pages,
+            save=request.save,
+            ingest=request.ingest,
+        )
 
 
 @app.post("/retrieve")
@@ -274,7 +290,6 @@ def retrieve_endpoint(request: RetrieveRequest) -> dict[str, Any]:
 
 @app.post("/answer")
 def answer_endpoint(request: AnswerRequest) -> dict[str, Any]:
-    fn = rag_answer_agentic if (request.agentic or request.hitl) else converse
     kwargs: dict[str, Any] = {
         "question": request.question,
         "top_k": request.top_k,
@@ -282,9 +297,12 @@ def answer_endpoint(request: AnswerRequest) -> dict[str, Any]:
         "history": request.history,
         "session_id": request.session_id,
     }
-    if fn is rag_answer_agentic and request.hitl:
-        kwargs["hitl"] = request.hitl
-    return _run(fn, **kwargs)
+    with _http_errors():
+        if request.agentic or request.hitl:
+            if request.hitl:
+                kwargs["hitl"] = request.hitl
+            return rag_answer_agentic(**kwargs)
+        return converse(**kwargs)
 
 
 class ResumeRequest(BaseModel):
@@ -300,16 +318,14 @@ class ResumeRequest(BaseModel):
 @app.post("/answer/resume")
 def answer_resume(request: ResumeRequest) -> dict[str, Any]:
     """Reanuda tras aprobación/rechazo humano (human-in-the-loop)."""
-    from rag_agent_tool.agent.agentic import resume_agentic
-    from rag_agent_tool.agent.hitl import HumanDecision
-
-    decision = HumanDecision(
+    decision = hitl.HumanDecision(
         approved=request.approved,
         note=request.note,
         edited_chunks=request.edited_chunks,
         edited_answer=request.edited_answer,
     )
-    return _run(resume_agentic, pending=request.pending, decision=decision)
+    with _http_errors():
+        return agentic.resume_agentic(pending=request.pending, decision=decision)
 
 
 class EvaluateRequest(BaseModel):
