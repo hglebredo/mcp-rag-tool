@@ -20,7 +20,7 @@ from __future__ import annotations
 from typing import Any, Callable, Optional
 
 from config.settings import get_settings
-from db.session import session_set as _session_set
+from db import session_set as _session_set
 from rag_agent_tool.agent.hitl import HitlAction, HumanDecision, PendingApproval
 from rag_agent_tool.generation.generation import Generator as _default_generator
 from rag_agent_tool.observability.logging import get_logger
@@ -29,8 +29,36 @@ from rag_agent_tool.utils.llm import chat_completion as _default_chat
 
 logger = get_logger(__name__)
 
-# Señal de que el juez considera la respuesta insuficiente.
-_INSUFFICIENT_MARKER = "No encontré información suficiente"
+# Respuesta canónica del generador cuando el contexto no responde la pregunta.
+_INSUFFICIENT_TEXT = "No encontré información suficiente en las fuentes para responder."
+
+# Categorías de transitoriedad para degradar según la causa, no por texto.
+class TransientKind:
+    NO_EVIDENCE = "no_evidence"   # el contexto no responde la pregunta
+    RATE_LIMIT = "rate_limit"    # 429 / rate limit: reintentar
+    SERVER = "server"            # 5xx: reintentar
+    TIMEOUT = "timeout"          # límite de tiempo: reintentar
+    INVALID = "invalid"          # argumento/JSON inválido: no reintentar
+
+
+def classify_transient(exc: Exception) -> TransientKind:
+    """Clasifica un error de transporte en una causa de degradación.
+
+    La detección se basa en el *tipo* de excepción y en marcadores del mensaje
+    (no en una comparación literal de texto), así que tolera variantes de
+    redacción de los proveedores.
+    """
+    from rag_agent_tool.utils.retry import TRANSIENT_MARKERS, is_transient
+
+    if isinstance(exc, (ValueError, TypeError, KeyError)):
+        return TransientKind.INVALID
+    if isinstance(exc, TimeoutError):
+        return TransientKind.TIMEOUT
+    if is_transient(exc):
+        if any(m in str(exc).lower() for m in ("503", "502", "500")):
+            return TransientKind.SERVER
+        return TransientKind.RATE_LIMIT
+    return TransientKind.NO_EVIDENCE
 
 
 def _history_with_answer(
@@ -77,7 +105,7 @@ def _grade(
     """Devuelve True si la respuesta es insuficiente (debe seguir el bucle)."""
     if grade_fn is not None:
         return grade_fn(answer_text)
-    return _INSUFFICIENT_MARKER in answer_text
+    return _INSUFFICIENT_TEXT in answer_text
 
 
 def _rewrite_query(
@@ -191,6 +219,9 @@ def rag_answer_agentic(
                     "steps": step,
                     "final_query": current_question,
                     "degraded": insufficient and step == steps_limit,
+                    "message": _INSUFFICIENT_TEXT
+                    if insufficient and step == steps_limit
+                    else None,
                 },
             }
             last_result.update(final)
@@ -233,9 +264,18 @@ def rag_answer_agentic(
             "session": history,
         }
 
-    # Salvaguarda: nunca se sale del bucle sin devolver.
-    assert last_result is not None
-    return last_result
+    # Degradación: el bucle agotó los pasos sin converger. Se devuelve una
+    # respuesta honesta en lugar de asumir que algo falló (el assert anterior
+    # era una salvaguarda de desarrollo que rompería en producción).
+    degraded_result = dict(last_result)
+    degraded_result["agentic"] = {
+        **(degraded_result.get("agentic") or {}),
+        "degraded": True,
+        "message": _INSUFFICIENT_TEXT,
+    }
+    if degraded_result.get("answer"):
+        degraded_result["answer"] = _INSUFFICIENT_TEXT
+    return degraded_result
 
 
 def resume_agentic(

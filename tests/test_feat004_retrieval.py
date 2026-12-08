@@ -6,13 +6,14 @@ Prueba retrieve (top_k, filtro por source, min_score, caché), semantic_search
 
 from __future__ import annotations
 
-from contextlib import contextmanager
+from sqlalchemy import delete
 
-import pytest
-
+from db.models import CacheEntry
 from rag_agent_tool.retrieval import retrieve as retrieval_mod
 from rag_agent_tool.retrieval.retrieve import retrieve, semantic_search
 from rag_agent_tool.retrieval.rerank import rerank
+from tests.conftest import settings_env
+from tests.fakes import FakeSession, install_fake_session
 
 
 class FakeChunk:
@@ -24,107 +25,19 @@ class FakeChunk:
         self.embedding = embedding or [0.1, 0.0]
 
 
-class FakeResult:
-    def __init__(self, rows):
-        self._rows = rows
-
-    def all(self):
-        return self._rows
-
-    def scalar_one_or_none(self):
-        return None
-
-
-def _find_source_comparison(node):
-    try:
-        from sqlalchemy.sql.elements import BinaryExpression
-
-        if isinstance(node, BinaryExpression):
-            left = str(node.left)
-            if "source" in left:
-                right = node.right
-                if hasattr(right, "value"):
-                    return right.value
-            for child in getattr(node, "clauses", []):
-                found = _find_source_comparison(child)
-                if found is not None:
-                    return found
-        elif hasattr(node, "clauses"):
-            for child in node.clauses:
-                found = _find_source_comparison(child)
-                if found is not None:
-                    return found
-    except Exception:
-        pass
-    return None
-
-
-def _extract_source_filter(stmt):
-    try:
-        wc = getattr(stmt, "whereclause", None)
-        if wc is None:
-            return None
-        return _find_source_comparison(wc)
-    except Exception:
-        return None
-
-
-def _extract_limit(stmt):
-    try:
-        lim = getattr(stmt, "_limit", None)
-        if lim is not None:
-            return int(lim)
-    except Exception:
-        pass
-    return None
-
-
-class FakeSession:
-    def __init__(self, chunks, distance_by_chunk=None):
-        self.chunks = chunks
-        self.distance_by_chunk = distance_by_chunk or {c.id: 0.2 for c in chunks}
-        self.statements = []
-        self.added = []
-        self.deleted_keys = []
-        self.upserted = []
-
-    def execute(self, statement):
-        self.statements.append(str(statement))
-        text = str(statement)
-        if "cache" in text and "SELECT" in text:
-            return FakeResult([])
-        if "chunks" in text and "SELECT" in text:
-            rows = list(self.chunks)
-            source_filter = _extract_source_filter(statement)
-            if source_filter is not None:
-                rows = [c for c in rows if c.source == source_filter]
-            limit = _extract_limit(statement)
-            if limit is not None:
-                rows = rows[:limit]
-            return FakeResult([(c, self.distance_by_chunk.get(c.id, 0.2)) for c in rows])
-        return FakeResult([])
-
-    def add(self, obj):
-        self.added.append(obj)
-
-
 def _patch(monkeypatch, session, embeddings=None):
     embeddings = embeddings or [[0.1, 0.0]]
 
-    @contextmanager
-    def fake_scope(*args, **kwargs):
-        yield session
-
+    # La caché vive en un módulo compartido (retrieval.cache); retrieve() la
+    # reutiliza importando cache_get/cache_set en su propio namespace. Cada test
+    # parte de un miss: cache_get → None, cache_set → no-op.
+    monkeypatch.setattr(retrieval_mod, "cache_get", lambda key: None)
+    monkeypatch.setattr(retrieval_mod, "cache_set", lambda *a, **k: None)
+    install_fake_session(monkeypatch, session, retrieval_mod)
     monkeypatch.setattr(
-        "rag_agent_tool.retrieval.retrieve.session_scope", fake_scope
+        retrieval_mod, "embed_texts", lambda texts: embeddings * len(texts)
     )
-    monkeypatch.setattr(
-        "rag_agent_tool.retrieval.retrieve.init_db", lambda *a, **k: None
-    )
-    monkeypatch.setattr(
-        "rag_agent_tool.retrieval.retrieve.embed_texts",
-        lambda texts: embeddings * len(texts),
-    )
+    session.execute(delete(CacheEntry))
 
 
 def test_retrieve_returns_chunks_with_score_and_respects_top_k(monkeypatch):
@@ -173,25 +86,20 @@ def test_retrieve_uses_cache_hit(monkeypatch, settings_env):
         }
     ]
 
-    def fake_cache_get(session, key):
-        return cached
-
-    def fake_cache_set(session, key, value):
-        pass
-
-    monkeypatch.setattr(
-        "rag_agent_tool.retrieval.retrieve._cache_get", fake_cache_get
-    )
-    monkeypatch.setattr(
-        "rag_agent_tool.retrieval.retrieve._cache_set", fake_cache_set
-    )
-
     session = FakeSession([])
-    _patch(monkeypatch, session)
+    _patch(monkeypatch, session)  # session + caché default miss/no-op
+
+    # Este test quiere un HIT de caché, así que sobrescribe _patch (que deja la
+    # caché en miss). retrieve() usa cache_get/cache_set en su namespace propio.
+    monkeypatch.setattr(retrieval_mod, "cache_get", lambda key: cached)
+    monkeypatch.setattr(retrieval_mod, "cache_set", lambda *a, **k: None)
+
     result = retrieve("consulta")
     assert result == cached
     # No debería haber consultado a la tabla de chunks por caché hit.
-    chunk_selects = [s for s in session.statements if "chunks" in s and "SELECT" in s]
+    chunk_selects = [
+        s for s in session.statements if "chunks" in str(s) and "SELECT" in str(s)
+    ]
     assert chunk_selects == []
 
 
@@ -199,22 +107,21 @@ def test_retrieve_stores_in_cache(monkeypatch, settings_env):
     settings_env(RAG_CACHE_ENABLED="true")
     stored = {}
 
-    def fake_cache_get(session, key):
+    session = FakeSession([FakeChunk(1, "a.txt", "contenido A")])
+    _patch(monkeypatch, session)  # session + caché default miss/no-op
+
+    # Este test quiere que retrieve() *guarde* en caché. _patch deja cache_set en
+    # no-op, así que se sobrescribe para capturar el valor.
+    def fake_cache_get(key):
         return None
 
-    def fake_cache_set(session, key, value):
+    def fake_cache_set(key, value):
         stored["key"] = key
         stored["value"] = value
 
-    monkeypatch.setattr(
-        "rag_agent_tool.retrieval.retrieve._cache_get", fake_cache_get
-    )
-    monkeypatch.setattr(
-        "rag_agent_tool.retrieval.retrieve._cache_set", fake_cache_set
-    )
+    monkeypatch.setattr(retrieval_mod, "cache_get", fake_cache_get)
+    monkeypatch.setattr(retrieval_mod, "cache_set", fake_cache_set)
 
-    session = FakeSession([FakeChunk(1, "a.txt", "contenido A")])
-    _patch(monkeypatch, session)
     result = retrieve("consulta")
     assert stored["value"] == result
     assert stored["key"].startswith("retrieve:")
@@ -265,6 +172,67 @@ def test_rerank_disabled_returns_retrieve_order(monkeypatch):
     _patch(monkeypatch, session)
     result = rerank("consulta")
     assert [c["id"] for c in result] == [1, 2]
+
+
+def test_cache_key_changes_with_min_score():
+    from rag_agent_tool.retrieval.retrieve import _cache_key
+
+    base = {
+        "collection": "c",
+        "embedding_model": "m",
+        "min_score": 0.0,
+    }
+    key = _cache_key("q", 5, None, **base)
+    assert _cache_key("q", 5, None, **{**base, "min_score": 0.5}) != key
+    assert _cache_key("q", 5, None, **{**base, "collection": "otro"}) != key
+    assert _cache_key("q", 5, None, **{**base, "embedding_model": "otro"}) != key
+
+
+def test_retrieve_cache_hit_does_not_call_embedding(monkeypatch, settings_env):
+    """El embedding se calcula solo en un miss; un hit no lo paga."""
+    settings_env(RAG_CACHE_ENABLED="true")
+
+    embed_calls: list[str] = []
+
+    def fake_embed(texts):
+        embed_calls.extend(texts)
+        return [[0.1, 0.2, 0.3]] * len(texts)
+
+    monkeypatch.setattr(retrieval_mod, "embed_texts", fake_embed)
+
+    session = FakeSession([FakeChunk(1, "a.txt", "contenido A")])
+    install_fake_session(monkeypatch, session, retrieval_mod)
+
+    cached = [
+        {
+            "id": 9,
+            "source": "cache.txt",
+            "content": "desde caché",
+            "score": 0.99,
+            "metadata": {},
+        }
+    ]
+    calls = {"n": 0}
+
+    def fake_cache_get(key):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return None
+        return cached
+
+    monkeypatch.setattr(retrieval_mod, "cache_get", fake_cache_get)
+    monkeypatch.setattr(retrieval_mod, "cache_set", lambda *a, **k: None)
+
+    # Primera llamada: miss → el embedding se calcula una vez.
+    result = retrieve("consulta")
+    assert len(embed_calls) == 1  # una sola llamada de embedding para el miss
+    assert result != cached
+
+    # Segunda llamada: hit de caché → cero llamadas de embedding.
+    embed_calls.clear()
+    result = retrieve("consulta")
+    assert len(embed_calls) == 0
+    assert result == cached
 
 
 def test_rerank_enabled_filters_and_reorders(monkeypatch, settings_env):

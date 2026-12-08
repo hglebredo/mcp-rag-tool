@@ -50,8 +50,15 @@ def rerank(
     for chunk in chunks:
         score = _llm_score(query, chunk["content"])
         if score >= settings.rerank_threshold:
-            chunk["score"] = round(score, 6)
-            scored.append(chunk)
+            scored.append(
+                {
+                    "id": chunk["id"],
+                    "source": chunk["source"],
+                    "content": chunk["content"],
+                    "score": round(score, 6),
+                    "metadata": chunk["metadata"] or {},
+                }
+            )
 
     scored.sort(key=lambda c: c["score"], reverse=True)
     k = top_k or settings.default_top_k

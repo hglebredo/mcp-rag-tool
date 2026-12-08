@@ -1,62 +1,47 @@
-"""Persistencia de sesiones: upsert, lectura y estadísticas sin BD real."""
+"""Persistencia de sesiones y purga de caché sin BD real."""
 
 from __future__ import annotations
 
-from contextlib import contextmanager
-
 from sqlalchemy.dialects import postgresql
 
+import db.cache_repo as cache_repo
 import db.session as db_session
+from tests.fakes import FakeResult, FakeSession, install_fake_session
 
 
-class FakeSession:
-    def __init__(self, rows=None, scalar=None, has_scalar=False):
-        self.statements = []
-        self.rows = rows or []
-        self.scalar = scalar
-        self.has_scalar = has_scalar
-
+class _DeleteSession(FakeSession):
     def execute(self, statement):
         self.statements.append(statement)
-        if self.has_scalar:
-            return _ScalarResult(self.scalar)
-        return _RowsResult(self.rows)
+        return FakeResult(rowcount=2)
 
 
-class _ScalarResult:
-    def __init__(self, value):
-        self.value = value
+def test_cache_purge_deletes_all(monkeypatch):
+    session = install_fake_session(monkeypatch, _DeleteSession(), cache_repo)
 
-    def scalar_one(self):
-        return self.value
+    deleted = cache_repo.purge()
 
-    def scalar_one_or_none(self):
-        return self.value
-
-
-class _RowsResult:
-    def __init__(self, rows):
-        self.rows = rows
-
-    def all(self):
-        return self.rows
-
-    def scalars(self):
-        return self
+    assert deleted == 2
+    compiled = str(session.statements[0].compile(dialect=postgresql.dialect()))
+    assert "DELETE FROM cache" in compiled
 
 
-def _patch(monkeypatch, session):
-    @contextmanager
-    def fake_scope(*args, **kwargs):
-        yield session
+def test_cache_purge_with_prefix_filters(monkeypatch):
+    session = install_fake_session(monkeypatch, _DeleteSession(), cache_repo)
 
-    monkeypatch.setattr(db_session, "init_db", lambda *a, **k: None)
-    monkeypatch.setattr(db_session, "session_scope", fake_scope)
-    return session
+    deleted = cache_repo.purge(prefix="gen:")
+
+    assert deleted == 2
+    stmt = session.statements[0]
+    where = stmt.whereclause
+    assert where is not None
+    compiled_where = str(where.compile(dialect=postgresql.dialect()))
+    assert "LIKE" in compiled_where
+    params = where.compile(dialect=postgresql.dialect()).params
+    assert any("gen:" in str(v) for v in params.values())
 
 
 def test_session_set_upserts_state(monkeypatch):
-    session = _patch(monkeypatch, FakeSession())
+    session = install_fake_session(monkeypatch, FakeSession(), db_session)
 
     db_session.session_set("s1", [{"role": "user", "content": "hola"}])
 
@@ -75,13 +60,17 @@ def test_session_get_returns_turns(monkeypatch):
         def __init__(self):
             self.state = {"turns": [{"role": "user", "content": "hola"}]}
 
-    _patch(monkeypatch, FakeSession(scalar=Row(), has_scalar=True))
+    install_fake_session(
+        monkeypatch, FakeSession(scalar=Row(), has_scalar=True), db_session
+    )
 
     assert db_session.session_get("s1") == [{"role": "user", "content": "hola"}]
 
 
 def test_session_get_returns_none_when_missing(monkeypatch):
-    _patch(monkeypatch, FakeSession(scalar=None, has_scalar=True))
+    install_fake_session(
+        monkeypatch, FakeSession(scalar=None, has_scalar=True), db_session
+    )
 
     assert db_session.session_get("missing") is None
 
@@ -95,14 +84,14 @@ def test_session_stats_counts_sessions_and_turns(monkeypatch):
         def execute(self, statement):
             self.statements.append(statement)
             if "count" in str(statement).lower():
-                return _ScalarResult(2)
-            return _RowsResult(
+                return FakeResult(scalar=2)
+            return FakeResult(
                 [
                     Row([{"role": "user"}, {"role": "assistant"}]),
                     Row([{"role": "user"}]),
                 ]
             )
 
-    _patch(monkeypatch, StatsSession())
+    install_fake_session(monkeypatch, StatsSession(), db_session)
 
     assert db_session.session_stats() == {"active_sessions": 2, "total_turns": 3}

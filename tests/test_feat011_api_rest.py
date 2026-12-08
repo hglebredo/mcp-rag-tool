@@ -1,4 +1,4 @@
-"""FEAT011: API REST con los 12 endpoints del contrato."""
+"""FEAT011: API REST con los 16 endpoints del contrato."""
 
 from __future__ import annotations
 

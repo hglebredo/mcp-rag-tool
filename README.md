@@ -6,6 +6,8 @@ El sistema expone siete herramientas: `rag_retrieve`, `rag_rerank`, `rag_answer`
 
 ## Características en este momento del desarrollo
 
+**Código:** `rag_agent_tool/server.py::create_server`, `rag_agent_tool/agent/tools.py::rag_retrieve`, `rag_agent_tool/agent/agentic.py::rag_answer_agentic`, `rag_agent_tool/ingestion/ingest.py::ingest`.
+
 - Servidor MCP vía SDK de Python (`MCPServer`, antiguo `FastMCP`) en `rag_agent_tool/server.py`.
 - Contrato único de tools, con firmas tipadas, docstrings y `@track_tool`.
 - Recuperación semántica con pgvector, respuesta determinista con citas y modo agéntico básico.
@@ -15,7 +17,7 @@ El sistema expone siete herramientas: `rag_retrieve`, `rag_rerank`, `rag_answer`
 - Ingesta idempotente: reemplaza chunks y limpia la caché.
 - API REST con `POST /ingest`, `POST /scrape`, `GET /tools`, `GET /status`,
   `GET /health`, `GET /metrics`, `GET /sources`, `GET /cache/stats`,
-  `GET /sessions`, `POST /evaluate`, `POST /retrieve`, `POST /answer`,
+  `GET /sessions`, `DELETE /cache` (purga), `POST /evaluate`, `POST /retrieve`, `POST /answer`,
   `POST /answer/resume` y `POST /tools/{name}/invoke`.
 - Reintentos con backoff ante errores transitorios (429/5xx/timeouts) en
   llamadas al LLM y de embeddings, con configuración
@@ -89,6 +91,8 @@ curl http://localhost:8000/tools
 
 ## Despliegue con Docker
 
+**Código:** `docker-compose.yml`, `api/app.py::lifespan`, `db/session.py::init_db`.
+
 > La Base de Datos PostgreSQL con pgvector se despliega en contenedor automáticamente.
 
 ```bash
@@ -104,6 +108,8 @@ Servicios del stack: `pgvector` (PostgreSQL + pgvector en el puerto 5432),
 Detalle en [`docs/deployment.md`](docs/deployment.md).
 
 ## Ingesta
+
+**Código:** `rag_agent_tool/ingestion/ingest.py::ingest`, `rag_agent_tool/ingestion/ingest.py::reingest`, `rag_agent_tool/ingestion/scrape.py::scrape`, `api/app.py::ingest_source`.
 
 Coloca los archivos en `RAG_SOURCES_DIR` (`data/sources` por defecto) y ejecuta:
 
@@ -136,6 +142,8 @@ Formatos: PDF, DOCX, TXT/MD, CSV, XLSX/XLS, HTML y URLs. Las URLs requieren
 
 ## Tools MCP
 
+**Código:** `rag_agent_tool/agent/tools.py::rag_retrieve`, `rag_agent_tool/agent/tools.py::rag_converse`, `rag_agent_tool/agent/tools.py::rag_status`.
+
 | Tool | Parámetros | Retorno |
 |---|---|---|
 | `rag_retrieve` | `query`, `top_k?`, `source?` | chunks + scores |
@@ -151,12 +159,16 @@ Detalle del contrato: [`docs/agent.md`](docs/agent.md). Variables:
 
 ## Observabilidad
 
+**Código:** `rag_agent_tool/observability/metrics.py::render_metrics`, `rag_agent_tool/observability/metrics.py::track_tool`.
+
 - Logs estructurados en JSON por defecto (estándar para MCP stdio, escritos por **stderr**).
 - `request-id` correlacionado mediante `contextvars`; echo de cabecera `X-Request-ID`.
 - Métricas Prometheus en `/metrics` (formato `text/plain; version=0.0.4`): counters e histogramas de HTTP, retrieval, generation, LLM, embeddings, ingestion, tools, operaciones y errores.
 - Métricas de negocio adicionales: `rag_llm_tokens_total`, `rag_llm_estimated_cost_usd_total`, `rag_circuit_breaker_state_total`, `rag_degraded_responses_total`, `rag_cache_hits_total`, `rag_cache_misses_total`.
 
 ## Tests
+
+**Código:** `tests/fakes.py`, `tests/conftest.py`.
 
 ```bash
 python -m pytest
@@ -168,6 +180,8 @@ REST, los loaders, la idempotencia y el crawling.
 
 ## Notas de compatibilidad
 
+**Código:** `rag_agent_tool/server.py::create_server`, `rag_agent_tool/agent/tools.py::rag_status`.
+
 - Requiere `mcp>=2`. En v2 `FastMCP` se llama `MCPServer`; el módulo   `rag_agent_tool/server.py` 
   usa `MCPServer` manteniendo el mismo rol.
 - Los logs se escriben por **stderr** para no contaminar el canal stdio de MCP.
@@ -175,6 +189,8 @@ REST, los loaders, la idempotencia y el crawling.
 - Los nombres `RAG_SCRAPE_MAX_*` y `RAG_SCRAPE_DIR` siguen aceptándose como alias de `RAG_SCRAPING_MAX_*` y `RAG_SCRAPING_DIR`.
 
 ### Control de tokens del contexto de generación
+
+**Código:** `rag_agent_tool/generation/prompt.py::_fit_chunks_to_tokens`, `rag_agent_tool/utils/tokens.py::count_tokens`.
 
 `RAG_MAX_CONTEXT_TOKENS` (por defecto `3000`) limita el total de tokens del
 contexto enviado al LLM (chunks recuperados + pregunta + prompt de sistema).

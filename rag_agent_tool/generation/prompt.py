@@ -80,16 +80,37 @@ def build_messages(
 ) -> list[dict[str, str]]:
     """Construye los mensajes del chat, truncando el contexto si excede tokens.
 
-    Muta ``chunks`` in-place para que los índices de citación [n] sigan siendo
-    válidos frente a la lista original del caller.
+    No muta ``chunks``: el truncamiento se aplica internamente. Para obtener
+    los chunks realmente usados (los que sobreviven al presupuesto de
+    tokens, con los que se alinean las citas ``[n]``), use
+    :func:`build_messages_with_context`.
+    """
+    messages, _ = build_messages_with_context(question, chunks, max_context_tokens)
+    return messages
+
+
+def build_messages_with_context(
+    question: str,
+    chunks: list[dict[str, Any]],
+    max_context_tokens: int | None = None,
+) -> tuple[list[dict[str, str]], list[dict[str, Any]]]:
+    """Construye los mensajes y devuelve también los chunks preparados.
+
+    El truncamiento por tokens es heurístico (se recorta del final, menos
+    relevantes primero). ``prepared`` son los chunks que caben en el
+    presupuesto; los índices de citación ``[n]`` del prompt se alinean con
+    ``prepared``, así que los consumidores deben usar ``prepared`` para
+    mapear citas, no la lista original.
     """
     prepared = _fit_chunks_to_tokens(chunks, question, max_context_tokens)
-    chunks[:] = prepared  # mantiene los índices [n] alineados con el caller
 
-    return [
-        {"role": "system", "content": SYSTEM_PROMPT},
-        {
-            "role": "user",
-            "content": f"CONTEXTO:\n{build_context(chunks)}\n\nPREGUNTA: {question}",
-        },
-    ]
+    return (
+        [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {
+                "role": "user",
+                "content": f"CONTEXTO:\n{build_context(prepared)}\n\nPREGUNTA: {question}",
+            },
+        ],
+        prepared,
+    )

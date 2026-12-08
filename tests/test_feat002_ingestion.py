@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from contextlib import contextmanager
-
 import httpx
 import pandas as pd
 import pytest
@@ -11,6 +9,7 @@ from docx import Document
 from fastapi.testclient import TestClient
 from openpyxl import Workbook
 
+import rag_agent_tool.ingestion.ingest as ingest_mod
 from api.app import app
 from rag_agent_tool.ingestion import loaders
 from rag_agent_tool.ingestion.dedup import dedup_chunks
@@ -23,6 +22,7 @@ from rag_agent_tool.ingestion.ingest import (
 from rag_agent_tool.ingestion.preprocessing import preprocess_text
 from rag_agent_tool.ingestion.scrape import scrape
 from rag_agent_tool.ingestion.semantic_chunking import semantic_chunk_text
+from tests.fakes import SimpleFakeSession, install_fake_session
 
 
 def test_loaders_read_supported_formats(tmp_path):
@@ -128,38 +128,21 @@ def test_semantic_chunking_splits_on_low_similarity():
     assert "Tercera frase larga" in chunks[1]
 
 
-class FakeSession:
-    def __init__(self) -> None:
-        self.added: list[object] = []
-        self.statements: list[str] = []
-
-    def execute(self, statement) -> None:
-        self.statements.append(str(statement))
-
-    def add(self, obj: object) -> None:
-        self.added.append(obj)
-
-
 def test_ingest_text_is_idempotent_and_invalidates_cache(monkeypatch):
-    session = FakeSession()
-
-    @contextmanager
-    def fake_scope(*args, **kwargs):
-        yield session
+    session = SimpleFakeSession()
+    install_fake_session(monkeypatch, session, ingest_mod)
 
     def fake_embed(chunks):
         return [[0.0, 0.0] for _ in chunks]
 
-    monkeypatch.setattr("rag_agent_tool.ingestion.ingest.session_scope", fake_scope)
-    monkeypatch.setattr("rag_agent_tool.ingestion.ingest.init_db", lambda *a, **k: None)
-    monkeypatch.setattr("rag_agent_tool.ingestion.ingest.embed_chunks", fake_embed)
+    monkeypatch.setattr(ingest_mod, "embed_chunks", fake_embed)
 
     first = ingest_text("Texto de prueba. " * 200, "doc.txt", format="txt")
     assert first["status"] == "ok"
     assert first["chunks"] > 1
     assert len(session.added) == first["chunks"]
-    assert any("DELETE FROM chunks" in sql for sql in session.statements)
-    assert any("DELETE FROM cache" in sql for sql in session.statements)
+    assert any("DELETE FROM chunks" in str(sql) for sql in session.statements)
+    assert any("DELETE FROM cache" in str(sql) for sql in session.statements)
 
     chunk = session.added[0]
     assert chunk.metadata_["source"] == "doc.txt"
@@ -169,20 +152,25 @@ def test_ingest_text_is_idempotent_and_invalidates_cache(monkeypatch):
     before = len(session.added)
     second = ingest_text("Texto de prueba. " * 200, "doc.txt", format="txt")
     assert len(session.added) - before == second["chunks"]
-    chunk_deletes = [sql for sql in session.statements if "DELETE FROM chunks" in sql]
+    chunk_deletes = [
+        sql for sql in session.statements if "DELETE FROM chunks" in str(sql)
+    ]
     assert len(chunk_deletes) == 2
 
     empty = ingest_text("", "doc.txt", format="txt")
     assert empty["status"] == "empty"
     assert empty["chunks"] == 0
-    assert len([sql for sql in session.statements if "DELETE FROM chunks" in sql]) == 3
+    assert (
+        len([sql for sql in session.statements if "DELETE FROM chunks" in str(sql)])
+        == 3
+    )
 
 
 def test_ingest_directory_isolates_failures(tmp_path, monkeypatch):
     (tmp_path / "ok.txt").write_text("ok", encoding="utf-8")
     (tmp_path / "bad.pdf").write_bytes(b"no es un pdf")
 
-    def fake_ingest_source(source, *, collection=None):
+    def fake_ingest_source(source, *, collection=None, settings=None):
         if source.endswith("bad.pdf"):
             raise RuntimeError("pdf corrupto")
         return {"source": source, "chunks": 2}
@@ -200,7 +188,10 @@ def test_ingest_directory_isolates_failures(tmp_path, monkeypatch):
 def test_ingest_source_dispatches_directories(tmp_path, monkeypatch):
     monkeypatch.setattr(
         "rag_agent_tool.ingestion.ingest.ingest_directory",
-        lambda path, collection=None: {"directory": str(path), "sources": 0},
+        lambda path, collection=None, settings=None: {
+            "directory": str(path),
+            "sources": 0,
+        },
     )
     result = ingest_source(str(tmp_path))
     assert result["directory"] == str(tmp_path)
@@ -271,6 +262,30 @@ def test_scrape_bfs_limits_domain_and_depth(tmp_path, monkeypatch, settings_env)
     assert len(ingested) == 3
     saved = list((tmp_path / "scraped").iterdir())
     assert len(saved) == 3
+
+
+def test_scrape_does_not_overwrite_pages_between_runs(
+    tmp_path, monkeypatch, settings_env
+):
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, html=f"<p>Página {request.url.path}</p>")
+
+    monkeypatch.setattr(
+        "rag_agent_tool.ingestion.scraping.crawler._make_client",
+        _fake_client(handler),
+    )
+    save_dir = tmp_path / "scraped"
+    settings_env(
+        RAG_ALLOW_SCRAPING="true",
+        RAG_SCRAPING_MAX_DEPTH="0",
+        RAG_SCRAPING_MAX_PAGES="1",
+        RAG_SCRAPING_DIR=str(save_dir),
+    )
+
+    scrape("https://a.example/", save=True)
+    scrape("https://b.example/", save=True)
+
+    assert len(list(save_dir.iterdir())) == 2
 
 
 def test_scrape_respects_disabled_flag(settings_env):

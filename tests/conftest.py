@@ -13,6 +13,7 @@ import pytest
 
 # Desactivar la carga de .env antes de que ningún test cree Settings.
 from config.settings import Settings
+from tests.fakes import FakeChat
 
 Settings.model_config["env_file"] = None
 
@@ -89,3 +90,9 @@ def fake_retrieve(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
         "rag_agent_tool.agent.tools.retrieve", lambda *a, **k: list(chunks)
     )
     return chunks
+
+
+@pytest.fixture(scope="function")
+def fake_chat() -> FakeChat:
+    """Transporte LLM con veredictos positivos; aislado por test."""
+    return FakeChat(verdicts=True)

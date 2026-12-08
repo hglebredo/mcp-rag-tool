@@ -27,7 +27,6 @@ Uso rápido::
 from __future__ import annotations
 
 import atexit
-import json
 import logging
 import logging.handlers
 import os
@@ -35,11 +34,14 @@ import queue
 import sys
 import threading
 from contextvars import ContextVar
-from datetime import datetime, timezone
 from logging.handlers import QueueHandler, QueueListener
 from typing import Any
 
-from rag_agent_tool.observability.context import get_request_id
+from rag_agent_tool.observability.context import (
+    JsonFormatter,
+    TextFormatter,
+    get_request_id,
+)
 
 # ---------------------------------------------------------------------------
 # Context vars para enriquecimiento de registros (correlación por request)
@@ -84,58 +86,16 @@ def reset_ip(token):
     _ip.reset(token)
 
 
-# Atributos estándar de LogRecord: todo lo demás en record.__dict__ es "extra".
-_STANDARD_ATTRS = frozenset(
-    logging.LogRecord("", 0, "", 0, "", (), None).__dict__
-) | {"message", "asctime", "taskName"}
-
-
 class ContextInjectorFilter(logging.Filter):
     """Inyecta campos contextuales en cada LogRecord mediante contextvars."""
 
     def filter(self, record: logging.LogRecord) -> bool:
-        record.request_id = get_request_id()
-        record.operation = _operation.get()
-        record.component = _component.get()
-        record.user = _user.get()
-        record.ip = _ip.get()
+        record.request_id = get_request_id() or "-"
+        record.operation = _operation.get() or "-"
+        record.component = _component.get() or "-"
+        record.user = _user.get() or "-"
+        record.ip = _ip.get() or "-"
         return True
-
-
-class JsonFormatter(logging.Formatter):
-    """Un evento JSON por línea con los campos contextuales enriquecidos."""
-
-    def format(self, record: logging.LogRecord) -> str:
-        payload: dict[str, object] = {
-            "ts": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
-            "level": record.levelname,
-            "logger": record.name,
-            "msg": record.getMessage(),
-            "request_id": getattr(record, "request_id", "-"),
-            "operation": getattr(record, "operation", "-"),
-            "component": getattr(record, "component", "-"),
-            "user": getattr(record, "user", "-"),
-            "ip": getattr(record, "ip", "-"),
-        }
-        for key, value in record.__dict__.items():
-            if key not in _STANDARD_ATTRS and not key.startswith("_"):
-                payload[key] = value
-        if record.exc_info:
-            payload["exc"] = self.formatException(record.exc_info)
-        return json.dumps(payload, ensure_ascii=False, default=str)
-
-
-class TextFormatter(logging.Formatter):
-    """Formato legible para desarrollo: añade los extras como ``key=value``."""
-
-    def format(self, record: logging.LogRecord) -> str:
-        base = super().format(record)
-        extras = " ".join(
-            f"{key}={value}"
-            for key, value in record.__dict__.items()
-            if key not in _STANDARD_ATTRS and not key.startswith("_")
-        )
-        return f"{base} | {extras}" if extras else base
 
 
 class AsyncLogManager:

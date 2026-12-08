@@ -24,18 +24,21 @@ def with_retry(
     max_retries: int,
     backoff_seconds: float,
 ) -> T:
-    last: Exception | None = None
-    for attempt in range(max_retries + 1):
+    """Reintenta solo errores transitorios.
+
+    El bucle siempre termina en ``return`` o ``raise``: en el último
+    intento cualquier excepción se propaga.
+    """
+    attempt = 0
+    while True:
         try:
             return fn()
         except Exception as exc:  # noqa: BLE001 - boundary for retryable calls
-            last = exc
             if not is_transient(exc) or attempt >= max_retries:
                 raise
             sleep_for = backoff_seconds * (2**attempt) + random.uniform(0, backoff_seconds)
             time.sleep(sleep_for)
-    assert last is not None
-    raise last
+            attempt += 1
 
 
 async def with_retry_async(
@@ -44,15 +47,14 @@ async def with_retry_async(
     max_retries: int,
     backoff_seconds: float,
 ) -> T:
-    last: Exception | None = None
-    for attempt in range(max_retries + 1):
+    """Versión asíncrona de :func:`with_retry`."""
+    attempt = 0
+    while True:
         try:
             return await fn()
         except Exception as exc:  # noqa: BLE001
-            last = exc
             if not is_transient(exc) or attempt >= max_retries:
                 raise
             sleep_for = backoff_seconds * (2**attempt) + random.uniform(0, backoff_seconds)
             await asyncio.sleep(sleep_for)
-    assert last is not None
-    raise last
+            attempt += 1

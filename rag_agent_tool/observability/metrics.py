@@ -8,15 +8,15 @@ Uso::
 
     from rag_agent_tool.observability import metrics as obs
 
-    obs.LLM_CALLS.labels(component="generation", status="ok").inc()
-    obs.LLM_LATENCY.labels(component="generation").observe(0.42)
+    obs.HTTP_REQUESTS.labels(method="GET", path="/answer", status="ok").inc()
+    obs.RETRIEVALS.labels(cache="hit").inc()
+    obs.OPERATIONS.labels(component="rag.retrieve", op="retrieve", status="ok").inc()
     print(obs.render_metrics())
 """
 
 from __future__ import annotations
 
 import bisect
-import json
 import logging
 import threading
 from collections.abc import Callable, Iterator
@@ -25,45 +25,8 @@ from time import perf_counter
 
 logger = logging.getLogger("rag.observability")
 
-# Tipos de excepción → "kind" acotado. Se recorre el MRO para capturar
-# re-lanzamientos de librerías (requests/httpx/OpenAI) y evitar que una misma
-# categoría se fragmente en docenas de etiquetas.
-_KIND_FOR_KLASS: dict[type, str] = {
-    ConnectionError: "network",
-    TimeoutError: "network",
-    OSError: "io",
-    UnicodeDecodeError: "io",
-    FileNotFoundError: "io",
-    IsADirectoryError: "io",
-    PermissionError: "io",
-    ValueError: "validation",
-    KeyError: "lookup",
-    IndexError: "lookup",
-    json.JSONDecodeError: "parsing",
-}
-try:  # pragma: no cover - requests opcional
-    import requests
-
-    _KIND_FOR_KLASS[requests.exceptions.RequestException] = "network"
-except Exception:  # noqa: BLE001
-    pass
-try:  # pragma: no cover - httpx opcional
-    import httpx
-    from httpx import Timeout
-
-    _KIND_FOR_KLASS[httpx.HTTPError] = "network"
-    _KIND_FOR_KLASS[Timeout] = "network"
-except Exception:  # noqa: BLE001
-    pass
 
 
-def _error_kind(exc: Exception) -> str:
-    """Clasifica una excepción en una de pocas categorías (evita cardinalidad)."""
-
-    for klass in type(exc).__mro__:
-        if klass in _KIND_FOR_KLASS:
-            return _KIND_FOR_KLASS[klass]
-    return "other"
 
 
 # Buckets por defecto: cubren desde ms (retrieval) hasta segundos (LLM/ingesta).
@@ -256,6 +219,19 @@ def reset_metrics() -> None:
             metric._series.clear()
 
 
+# Métricas de invocación de tools (usadas por el decorador track_tool).
+TOOL_CALLS = Counter(
+    "rag_tool_calls_total",
+    "Invocaciones de tools MCP/API por nombre.",
+    ("tool", "status"),
+)
+TOOL_LATENCY = Histogram(
+    "rag_tool_duration_seconds",
+    "Duración de las invocaciones de tools.",
+    ("tool",),
+)
+
+
 def track_tool(tool_name: str) -> Callable:
     """Decorador: cuenta invocaciones de tools (MCP y API) con estado y duración."""
 
@@ -303,72 +279,6 @@ RETRIEVAL_LATENCY = Histogram(
     "Duración de rag_retrieve.",
 )
 
-GENERATIONS = Counter(
-    "rag_generations_total",
-    "Operaciones de generación de respuestas (label cache: hit|miss|bypass).",
-    ("cache",),
-)
-GENERATION_LATENCY = Histogram(
-    "rag_generation_duration_seconds",
-    "Duración de generation.answer.",
-)
-
-LLM_CALLS = Counter(
-    "rag_llm_calls_total",
-    "Llamadas al LLM por componente (generation|judge|agentic).",
-    ("component", "status"),
-)
-LLM_LATENCY = Histogram(
-    "rag_llm_duration_seconds",
-    "Duración de las llamadas al LLM.",
-    ("component",),
-)
-LLM_TOKENS = Counter(
-    "rag_llm_tokens_total",
-    "Tokens consumidos en el LLM (direction: prompt|completion).",
-    ("component", "direction"),
-)
-
-EMBED_CALLS = Counter(
-    "rag_embedding_calls_total",
-    "Llamadas a la API de embeddings.",
-    ("status",),
-)
-EMBED_LATENCY = Histogram(
-    "rag_embedding_duration_seconds",
-    "Duración de las llamadas a embeddings.",
-)
-EMBED_TOKENS = Counter(
-    "rag_embedding_tokens_total",
-    "Tokens procesados por la API de embeddings.",
-    ("direction",),
-)
-
-INGESTS = Counter(
-    "rag_ingests_total",
-    "Operaciones de ingesta de fuentes (status: ok|empty|error).",
-    ("status",),
-)
-INGEST_LATENCY = Histogram(
-    "rag_ingest_duration_seconds",
-    "Duración de la ingesta de fuentes.",
-)
-
-TOOL_CALLS = Counter(
-    "rag_tool_calls_total",
-    "Invocaciones de tools MCP/API por nombre.",
-    ("tool", "status"),
-)
-TOOL_LATENCY = Histogram(
-    "rag_tool_duration_seconds",
-    "Duración de las invocaciones de tools.",
-    ("tool",),
-)
-
-# ---------------------------------------------------------------------------
-# Métricas granulares de operación (error + resultado)
-# ---------------------------------------------------------------------------
-
 OPERATIONS = Counter(
     "rag_operations_total",
     "Operaciones instrumentadas (status: ok|error).",
@@ -384,46 +294,3 @@ OPERATION_LATENCY = Histogram(
     "Duración de las operaciones instrumentadas.",
     ("component", "op"),
 )
-
-_KIND_LABELS = {
-    "network": "red (requests/httpx/OpenAI/DB)",
-    "io": "entrada/salida o lectura de archivos",
-    "parsing": "malformateo de respuesta o contenido",
-    "validation": "validación de entrada",
-    "lookup": "fallo de búsqueda en BD",
-    "other": "otra excepción no clasificada",
-}
-
-
-def track_op(component: str, op: str, *, log: bool = False) -> Callable:
-    """Decorador para instrumentar una operación granular (métricas de error + duración).
-
-    Uso::
-
-        @track_op("rag.retrieval", "retrieve")
-        def rag_retrieve(...) -> list[dict]: ...
-    """
-
-    def decorator(fn: Callable) -> Callable:
-        @wraps(fn)
-        def wrapper(*args: object, **kwargs: object) -> object:
-            start = perf_counter()
-            try:
-                return fn(*args, **kwargs)
-            except Exception as exc:
-                kind = _error_kind(exc)
-                OPERATIONS.labels(component=component, op=op, status="error").inc()
-                ERRORS.labels(component=component, op=op, kind=kind).inc()
-                OPERATION_LATENCY.labels(component=component, op=op).observe(
-                    perf_counter() - start
-                )
-                if log:
-                    logger.error(
-                        "%s: %s: %s", op, kind, _KIND_LABELS.get(kind, "other"),
-                        exc_info=exc.__traceback__,
-                    )
-                raise
-
-        return wrapper
-
-    return decorator

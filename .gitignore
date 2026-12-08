@@ -228,3 +228,6 @@ __marimo__/
 
 # Scraped data / local artifacts
 data/
+
+# Graphify 
+graphify-out/

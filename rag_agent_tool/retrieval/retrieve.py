@@ -1,4 +1,10 @@
-"""Recuperación semántica con pgvector, caché y opcional reformulación de consulta."""
+"""Recuperación semántica con pgvector y caché de respuestas compartida.
+
+La lógica de caché (acceso, expiración, conteo de hits) vive en
+``rag_agent_tool.retrieval.cache`` para que ``retrieve`` y ``Generator`` la
+reutilicen con una única implementación. ``_cache_key`` se mantiene aquí porque
+es parte del contrato de la recuperación.
+"""
 
 from __future__ import annotations
 
@@ -9,9 +15,10 @@ from typing import Any
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 
-from config.settings import get_settings
-from db.models import CacheEntry, Chunk
-from db.session import init_db, session_scope
+from config.settings import get_settings, retrieval_cfg
+from db.models import Chunk
+from db import init_db, session_scope
+from db.cache_repo import get as cache_get, set as cache_set
 from rag_agent_tool.observability import metrics as obs
 from rag_agent_tool.observability.logging import get_logger
 from rag_agent_tool.utils.llm import chat_completion, embed_texts
@@ -19,51 +26,25 @@ from rag_agent_tool.utils.llm import chat_completion, embed_texts
 logger = get_logger(__name__)
 
 
-def _cache_key(query: str, top_k: int, source: str | None, *, collection: str | None = None, embedding_model: str | None = None, embedding_dimension: int | None = None) -> str:
-    payload = f"{query}|{top_k}|{source or ''}|{collection or ''}|{embedding_model or ''}|{embedding_dimension or ''}"
+def _cache_key(
+    query: str,
+    top_k: int,
+    source: str | None,
+    *,
+    collection: str | None = None,
+    embedding_model: str | None = None,
+    min_score: float | None = None,
+) -> str:
+    """Clave con cada parámetro que cambia el resultado de ``retrieve``.
+
+    La clave se calcula *sin* embedding: el modelo identifica el espacio
+    vectorial, así que un hit de caché no paga una llamada de embedding.
+    """
+    payload = (
+        f"{query}|{top_k}|{source or ''}|{collection or ''}|"
+        f"{embedding_model or ''}|{min_score or 0.0}"
+    )
     return "retrieve:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
-
-
-def _cache_get(session, key: str) -> list[dict[str, Any]] | None:
-    settings = get_settings()
-    if not settings.cache_enabled:
-        return None
-    row = session.execute(
-        select(CacheEntry).where(CacheEntry.key == key)
-    ).scalar_one_or_none()
-    if row is None:
-        return None
-    from datetime import datetime, timezone
-
-    if row.expires_at and row.expires_at < datetime.now(timezone.utc):
-        session.execute(delete(CacheEntry).where(CacheEntry.key == key))
-        return None
-    session.execute(
-        update(CacheEntry).where(CacheEntry.key == key).values(
-            hits=CacheEntry.hits + 1
-        )
-    )
-    return row.value
-
-
-def _cache_set(session, key: str, value: list[dict[str, Any]]) -> None:
-    settings = get_settings()
-    if not settings.cache_enabled:
-        return
-    from datetime import datetime, timedelta, timezone
-
-    expires_at = datetime.now(timezone.utc) + timedelta(
-        seconds=settings.cache_ttl_seconds
-    )
-    stmt = (
-        insert(CacheEntry)
-        .values(key=key, value=value, hits=0, expires_at=expires_at)
-        .on_conflict_do_update(
-            constraint="cache_pkey",
-            set_=dict(value=value, expires_at=expires_at),
-        )
-    )
-    session.execute(stmt)
 
 
 def retrieve(
@@ -73,24 +54,36 @@ def retrieve(
     source: str | None = None,
     collection: str | None = None,
     use_cache: bool = True,
+    settings: Settings | None = None,
 ) -> list[dict[str, Any]]:
-    settings = get_settings()
+    settings = settings or get_settings()
     coll = collection or settings.collection_name
     k = max(1, min(top_k or settings.default_top_k, settings.max_top_k))
-    query_embedding = embed_texts([query])[0]
-    distance = Chunk.embedding.cosine_distance(query_embedding).label("distance")
 
-    cache_key = _cache_key(query, k, source, collection=coll, embedding_model=settings.embedding_model, embedding_dimension=settings.embedding_dim)
     cache_status = "bypass" if not use_cache else "miss"
+    query_embedding: list[float] | None = None
     start = perf_counter()
     try:
+        cache_key = _cache_key(
+            query,
+            k,
+            source,
+            collection=coll,
+            embedding_model=settings.embedding_model,
+            min_score=settings.min_score,
+        )
         if use_cache:
-            init_db()
-            with session_scope() as session:
-                cached = _cache_get(session, cache_key)
+            cached = cache_get(cache_key)
             if cached is not None:
                 cache_status = "hit"
+                logger.debug("retrieve cache hit")
                 return cached
+
+        logger.debug("proceeding to embed path")
+        # Un hit de caché ya no paga una llamada de embedding: solo se embede
+        # cuando hay que hacer la consulta real.
+        query_embedding = embed_texts([query])[0]
+        distance = Chunk.embedding.cosine_distance(query_embedding).label("distance")
 
         init_db()
         with session_scope() as session:
@@ -120,9 +113,7 @@ def retrieve(
             )
 
         if use_cache:
-            init_db()
-            with session_scope() as session:
-                _cache_set(session, cache_key, results)
+            cache_set(cache_key, results)
 
         return results
     finally:
@@ -155,9 +146,7 @@ def semantic_search(
     coll = collection or settings.collection_name
     k = max(1, min(top_k or settings.default_top_k, settings.max_top_k))
 
-    chunks = retrieve(
-        query, top_k=k, source=source, collection=coll, use_cache=False
-    )
+    chunks = retrieve(query, top_k=k, source=source, collection=coll, use_cache=False)
     reformulated = query
     if not chunks:
         reformulated = _reformulate(query)

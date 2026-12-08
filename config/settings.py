@@ -144,6 +144,40 @@ def get_settings() -> Settings:
     return Settings()
 
 
+# ── Accesos por subsistema (seams) ──────────────────────────────
+# Cada uno devuelve la misma instancia cached, pero el contrato usado
+# es más estrecho, lo que reduce el fan-out directo de get_settings().
+
+def retrieval_cfg() -> Settings:
+    """Configuración con solo ajustes de recuperación (cache, chunk, score)."""
+    return get_settings()
+
+
+def llm_cfg() -> Settings:
+    """Configuración con solo ajustes LLM (modelo, temperatura, tokens)."""
+    return get_settings()
+
+
+def cache_cfg() -> Settings:
+    """Configuración con solo ajustes de caché (enabled, TTL)."""
+    return get_settings()
+
+
+def session_cfg() -> Settings:
+    """Configuración con solo ajustes de sesión (enabled, max_turns)."""
+    return get_settings()
+
+
+def api_cfg() -> Settings:
+    """Configuración con ajustes de API y transporte."""
+    return get_settings()
+
+
+def metrics_cfg() -> Settings:
+    """Configuración con ajustes de métricas y logging."""
+    return get_settings()
+
+
 def reset_settings() -> None:
     """Utilidad para tests: fuerza la lectura completa del entorno."""
     get_settings.cache_clear()

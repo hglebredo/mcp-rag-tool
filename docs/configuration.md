@@ -4,6 +4,8 @@ Toda la configuración se lee desde `.env` o el entorno mediante
 `config/settings.py` (pydantic-settings). El prefijo es `RAG_*`, salvo el
 transporte MCP (`MCP_TRANSPORT`).
 
+**Código:** `config/settings.py::Settings`, `config/settings.py::get_settings`.
+
 | Variable | Por defecto | Uso |
 |---|---|---|
 | `MCP_TRANSPORT` | `stdio` | `stdio`, `sse` o `streamable-http` |
@@ -51,6 +53,8 @@ transporte MCP (`MCP_TRANSPORT`).
 Copia `.env.example` a `.env` y ajusta los valores del despliegue.
 
 ## Notas de comportamiento
+
+**Código:** `rag_agent_tool/utils/llm.py::get_llm_client`, `api/app.py::_http_errors`.
 
 - **Logs**: con `RAG_LOG_FORMAT=json` (por defecto) los eventos se emiten como una línea JSON por evento a **stderr**, para no contaminar el canal stdio del servidor MCP. Con `RAG_LOG_FORMAT=text` se usa formato legible para desarrollo.
 - **Circuit breaker**: `LLMClient` implementa un circuit breaker con estados closed / open / half-open. Tras 5 fallos consecutivos se abre durante 30 segundos y rechaza llamadas al LLM con `OpenAIError` ("Circuit breaker abierto"). Las transiciones de estado se registran en la métrica `rag_circuit_breaker_state_total`.
