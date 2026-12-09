@@ -7,6 +7,9 @@ from mcp.server.mcpserver import MCPServer
 from config.settings import get_settings
 from rag_agent_tool import __version__
 from rag_agent_tool.agent.tools import (
+    graph_answer,
+    graph_converse,
+    graph_retrieve,
     rag_answer,
     rag_converse,
     rag_reingest,
@@ -35,6 +38,10 @@ def create_server() -> MCPServer:
     server.tool()(rag_reingest)
     server.tool()(rag_scrape)
     server.tool()(rag_status)
+    # GraphRAG tools
+    server.tool()(graph_retrieve)
+    server.tool()(graph_answer)
+    server.tool()(graph_converse)
     return server
 
 

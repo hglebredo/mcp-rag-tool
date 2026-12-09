@@ -1,4 +1,4 @@
-"""US010: soportar errores transitorios del LLM y de embeddings."""
+"""Soportar errores transitorios del LLM y de embeddings."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from rag_agent_tool.utils.llm import chat_completion
 
 
-def test_us010_settings_read_spec_variables(settings_env):
+def test_settings_read_spec_variables(settings_env):
     settings = settings_env(
         RAG_LLM_MAX_RETRIES="2",
         RAG_LLM_TIMEOUT_SECONDS="5",
@@ -18,7 +18,7 @@ def test_us010_settings_read_spec_variables(settings_env):
     assert settings.embedding_timeout_seconds == 5.0
 
 
-def test_us010_transient_transport_error_is_retried(monkeypatch):
+def test_transient_transport_error_is_retried(monkeypatch):
     """Un transporte que falla con un error transitorio se reintenta (backoff)."""
 
     class FlakyCompletions:

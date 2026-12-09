@@ -90,7 +90,40 @@ Rastreo BFS con `httpx` + BeautifulSoup, limitado al mismo dominio. Requiere `RA
 
 **Código:** `rag_agent_tool/agent/tools.py::rag_status`.
 
-Estado del sistema: versión, transporte, tools registradas, conexión a la BD (chunks de la colección) y configuración activa. Devuelve `degraded` si la BD no responde.
+Estado del sistema: versión, transporte, tools registradas (10), conexión a la BD (chunks de la colección) y configuración activa. Devuelve `degraded` si la BD no responde.
+
+### GraphRAG - Neo4j
+
+**Código:** `rag_agent_tool/retrieval/graph_store.py`, `rag_agent_tool/retrieval/graph_retrieve.py`.
+
+#### `graph_retrieve(query, top_k?, method?)`
+
+Recupera entidades y relaciones del grafo de conocimiento Neo4j. Tres métodos:
+- **vector**: VectorRetriever similitud sobre nodos del grafo.
+- **text2cypher**: Text2Cypher traduce la pregunta a Cypher.
+- **hybrid** (por defecto): ambos combinados.
+
+```json
+{
+  "query": "forensic analysis",
+  "method": "hybrid",
+  "vector_results": [
+    {"id": 1, "label": "Procedimiento", "properties": {"name": "Análisis forense"}, "score": 0.87, "type": "vector"}
+  ],
+  "cypher_query": "MATCH (p:Procedimiento)-[:USA]->(h:Herramienta) WHERE p.name CONTAINS 'foren' RETURN h",
+  "cypher_results": [
+    {"properties": {"name": "Volatility", "type": "Herramienta"}, "type": "cypher_result"}
+  ]
+}
+```
+
+#### `graph_answer(question, top_k?, method?)`
+
+Responde una pregunta consultando el grafo. Combina VectorRetriever + Text2Cypher con un LLM para generar respuestas fundamentadas en las relaciones tipadas del grafo. Devuelve `answer`, `graph_context` y `model`.
+
+#### `graph_converse(question, top_k?, method?, history?)`
+
+Conversación agéntica sobre el grafo de conocimiento Neo4j. Mantiene historial de mensajes y consulta el grafo en cada turno con los mismos métodos que `graph_retrieve`.
 
 ## API REST
 

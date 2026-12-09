@@ -1,4 +1,4 @@
-"""FEAT002: ingesta multi-formato, dedup, idempotencia, scraping y endpoints."""
+"""Ingesta multi-formato, dedup, idempotencia, scraping y endpoints."""
 
 from __future__ import annotations
 

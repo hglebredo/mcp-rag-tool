@@ -1,4 +1,4 @@
-"""FEAT010: reintentos con backoff ante errores transitorios (LLM/embeddings)."""
+"""Reintentos con backoff ante errores transitorios (LLM/embeddings)."""
 
 from __future__ import annotations
 
