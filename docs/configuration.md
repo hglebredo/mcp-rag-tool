@@ -10,15 +10,15 @@ transporte MCP (`MCP_TRANSPORT`).
 |---|---|---|
 | `MCP_TRANSPORT` | `stdio` | `stdio`, `sse` o `streamable-http` |
 | `RAG_LLM_MODEL` | `gpt-4o-mini` | modelo de chat |
-| `RAG_LLM_BASE_URL` | — | endpoint OpenAI-compatible |
-| `RAG_LLM_API_KEY` | — | API key del proveedor |
+| `RAG_LLM_BASE_URL` | - | endpoint OpenAI-compatible |
+| `RAG_LLM_API_KEY` | - | API key del proveedor |
 | `RAG_LLM_TEMPERATURE` | `0` | temperatura (0 para determinismo) |
 | `RAG_LLM_MAX_TOKENS` | `1024` | límite de salida |
 | `RAG_EMBEDDING_MODEL` | `text-embedding-3-small` | modelo de embeddings |
 | `RAG_EMBEDDING_DIMENSION` | `1536` | dimensión esperada (alias: `RAG_EMBEDDING_DIM`) |
 | `RAG_EMBEDDING_BATCH_SIZE` | `64` | textos por llamada de embeddings |
-| `RAG_EMBEDDING_BASE_URL` | — | endpoint de embeddings |
-| `RAG_EMBEDDING_API_KEY` | — | API key de embeddings |
+| `RAG_EMBEDDING_BASE_URL` | - | endpoint de embeddings |
+| `RAG_EMBEDDING_API_KEY` | - | API key de embeddings |
 | `RAG_JUDGE_MODEL` | `gpt-4o-mini` | LLM-as-judge (FEAT008) |
 | `RAG_DATABASE_URL` | `postgresql+psycopg://postgres:postgres@localhost:5432/rag` | PostgreSQL + pgvector |
 | `RAG_COLLECTION_NAME` | `default` | colección lógica |
@@ -49,6 +49,16 @@ transporte MCP (`MCP_TRANSPORT`).
 | `RAG_LOG_FORMAT` | `json` | `json` o `text` |
 | `RAG_LOG_LEVEL` | `INFO` | nivel de logs |
 | `RAG_METRICS_ENABLED` | `true` | expone `GET /metrics` (Prometheus); `false` deshabilita |
+
+### Neo4j / GraphRAG
+
+| Variable | Por defecto | Uso |
+|---|---|---|
+| `NEO4J_URI` | `bolt://localhost:7687` | URI de conexión Bolt |
+| `NEO4J_USER` | `neo4j` | usuario de autenticación |
+| `NEO4J_PASSWORD` | `password` | contraseña de autenticación |
+
+Configuración del servicio Neo4j en `docker-compose.yml`: imagen `neo4j:5.26`, puertos 7687 (Bolt) y 7474 (Browser), healthcheck con `cypher-shell`.
 
 Copia `.env.example` a `.env` y ajusta los valores del despliegue.
 

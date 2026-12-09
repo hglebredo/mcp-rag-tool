@@ -1,4 +1,4 @@
-"""FEAT004 / US004: recuperación semántica con pgvector, caché, min_score y rerank.
+"""Recuperación semántica con pgvector, caché, min_score y rerank.
 
 Prueba retrieve (top_k, filtro por source, min_score, caché), semantic_search
 (reformulación cuando no hay resultados) y rerank opcional. Sin BD ni LLM reales.

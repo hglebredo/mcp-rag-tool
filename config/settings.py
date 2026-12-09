@@ -53,6 +53,14 @@ class Settings(BaseSettings):
     collection_name: str = Field(default="default", validation_alias="RAG_COLLECTION_NAME")
     sources_dir: str = Field(default="data/sources", validation_alias="RAG_SOURCES_DIR")
 
+    # Neo4j / GraphRAG
+    neo4j_uri: str = Field(
+        default="bolt://localhost:7687",
+        validation_alias="NEO4J_URI",
+    )
+    neo4j_user: str = Field(default="neo4j", validation_alias="NEO4J_USER")
+    neo4j_password: str = Field(default="password", validation_alias="NEO4J_PASSWORD")
+
     # Chunking y recuperación
     chunk_size: int = Field(default=1000, validation_alias="RAG_CHUNK_SIZE")
     chunk_overlap: int = Field(default=150, validation_alias="RAG_CHUNK_OVERLAP")

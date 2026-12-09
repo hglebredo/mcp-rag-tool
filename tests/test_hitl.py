@@ -1,4 +1,4 @@
-"""FEAT007 / US007: human-in-the-loop (HITL).
+"""Human-in-the-loop (HITL).
 
 Prueba la pausa antes de generar (``hitl=True`` o ``RAG_AGENTIC_HITL=true``)
 y la reanudación con ``HumanDecision`` (aprobar / rechazar / editar).

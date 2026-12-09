@@ -1,7 +1,7 @@
 """Logging asíncrono basado en QueueHandler + QueueListener.
 
-Permite emitir registros desde hilos críticos —incluido el event loop de
-asyncio de FastAPI— sin bloquear: ``QueueHandler`` escribe en una cola en
+Permite emitir registros desde hilos críticos -incluido el event loop de
+asyncio de FastAPI- sin bloquear: ``QueueHandler`` escribe en una cola en
 memoria (operación rápida) y un ``QueueListener`` ejecuta en un hilo dedicado
 los handlers reales (archivo rotado, stderr, red, etc.).
 
