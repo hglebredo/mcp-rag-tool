@@ -1,4 +1,4 @@
-"""FEAT008 / US008: evaluación RAG con LLM-as-judge.
+"""Evaluación RAG con LLM-as-judge.
 
 Los tests usan un transporte ``chat`` inyectado (``FakeChat``) para devolver
 respuestas de modelo controladas, de modo que no requieren red ni BD.

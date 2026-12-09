@@ -1,4 +1,4 @@
-"""FEAT006 / US006: modo agéntico retrieve → grade → rewrite.
+"""Modo agéntico retrieve → grade → rewrite.
 
 Prueba rag_answer_agentic (bucle con límite de pasos y degradación) y
 resume_agentic. Todo inyectable: sin red ni BD.

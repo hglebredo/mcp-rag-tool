@@ -1,8 +1,8 @@
 # MCP RAG Tool
 
-La herramienta `mcp-rag-tool` es un servidor MCP (Model Context Protocol) con API REST integrada que implementa un pipeline RAG completo sobre _PostgreSQL/pgvector_. 
+La herramienta `mcp-rag-tool` es un servidor MCP (Model Context Protocol) con API REST integrada que implementa un pipeline RAG completo sobre _PostgreSQL/pgvector_ y un grafo de conocimiento en _Neo4j_. 
 
-El sistema expone siete herramientas: `rag_retrieve`, `rag_rerank`, `rag_answer`, `rag_converse`, `rag_reingest`, `rag_scrape` y `rag_status`. Y que permiten recuperar fragmentos semánticos, reordenarlos con reranking _LLM-as-judge_, generar respuestas deterministas citando fuentes, mantener conversaciones multi-turno, ingerir múltiples formatos (PDF, DOCX, CSV, XLSX, HTML, MD), scrapear páginas web en anchura y consultar el estado del sistema. El pipeline de ingesta cubre la carga, preprocesamiento, deduplicación, chunking con solapamiento, generación de embeddings y persistencia; el bucle agéntico opcional implementa un _ciclo retrieve_ → _grade_ → _rewrite con límite configurable_ y soporte para _human-in-the-loop (HITL)_.
+El sistema expone diez herramientas: las siete RAG vectorial (`rag_retrieve`, `rag_rerank`, `rag_answer`, `rag_converse`, `rag_reingest`, `rag_scrape` y `rag_status`) y tres GraphRAG sobre Neo4j (`graph_retrieve`, `graph_answer`, `graph_converse`). Las tools RAG recuperan fragmentos semánticos por similitud vectorial en pgvector; las tools GraphRAG consultan el grafo de conocimiento con relaciones tipadas entre entidades, combinando VectorRetriever (similitud sobre nodos del grafo) y Text2Cypher (traducción de pregunta a Cypher). El pipeline de ingesta cubre la carga, preprocesamiento, deduplicación, chunking con solapamiento, generación de embeddings y persistencia; el bucle agéntico opcional implementa un _ciclo retrieve_ → _grade_ → _rewrite con límite configurable_ y soporte para _human-in-the-loop (HITL)_.
 
 ## Características en este momento del desarrollo
 
@@ -26,9 +26,9 @@ El sistema expone siete herramientas: `rag_retrieve`, `rag_rerank`, `rag_answer`
 - Tests de contrato, MCP, ingesta, evaluación, observabilidad, resiliencia
   y del caso de uso US001/US002/US010/US011.
 - Despliegue con Docker multi-capa: `Dockerfile`
-  (`python:3.12-slim`) y `docker-compose.yml` con `pgvector`
-  (5432), `rag-api` (puerto 8000) y las capas `rag-agent`,
-  `rag-retrieval`, `rag-ingest`, `rag-generation`; los servicios
+  (`python:3.12-slim`) y `docker-compose.yml` con `pgvector` (5432),
+  `neo4j` (7687/7474), `rag-api` (puerto 8000) y las capas
+  `rag-agent`, `rag-retrieval`, `rag-ingest`, `rag-generation`; los servicios
   usan `env_file: .env` y `RAG_DATABASE_URL=postgresql+psycopg://rag:rag@pgvector:5432/rag`.
 - Configuración sin hardcode (FEAT013/US013): toda la configuración se
   lee desde `.env` / `.env.example` con prefijo `RAG_*`
@@ -50,7 +50,7 @@ rag_agent_tool/
 │   ├── ingest.py          pipeline + CLI
 │   ├── scrape.py          fachada de scraping
 │   └── scraping/          crawler BFS
-├── retrieval/         retrieve, rerank (clase RetrievalCache encapsula la caché)
+├── retrieval/           retrieve, rerank (pgvector), graph_store (Neo4j/SimpleKGPipeline), graph_retrieve (GraphRAG)
 ├── generation/        prompt determinista, generator con citas
 ├── agent/             tools.py (contrato), agentic.py (bucle retrieve → grade → rewrite)
 ├── observability/     logs JSON, request-id, métricas Prometheus (FEAT009)
@@ -60,8 +60,8 @@ rag_agent_tool/
 └── security/          (reservado para auth/rate limit)
 api/app.py             FastAPI
 Dockerfile              imagen única (python:3.12-slim)
-docker-compose.yml      pgvector + rag-api, rag-agent, rag-retrieval, rag-ingest, rag-generation
-tests/                 pytest (sin credenciales reales)
+docker-compose.yml      pgvector + neo4j + rag-api, rag-agent, rag-retrieval, rag-ingest, rag-generation
+tests/                 pytest (sin credenciales)
 ```
 
 ## Arranque local
@@ -100,6 +100,7 @@ docker compose up --build
 ```
 
 Servicios del stack: `pgvector` (PostgreSQL + pgvector en el puerto 5432),
+`neo4j` (grafo de conocimiento en los puertos 7687/7474),
 `rag-api` (API REST en el puerto 8000) y las capas `rag-agent`,
 `rag-retrieval`, `rag-ingest` y `rag-generation`, construidas desde el
 `Dockerfile` único (`python:3.12-slim`). Los servicios usan `.env`
@@ -146,16 +147,53 @@ Formatos: PDF, DOCX, TXT/MD, CSV, XLSX/XLS, HTML y URLs. Las URLs requieren
 
 | Tool | Parámetros | Retorno |
 |---|---|---|
-| `rag_retrieve` | `query`, `top_k?`, `source?` | chunks + scores |
+| `rag_retrieve` | `query`, `top_k?`, `source?` | chunks + scores (pgvector) |
 | `rag_rerank` | `query`, `top_k?`, `source?` | chunks reordenados |
 | `rag_answer` | `question`, `top_k?`, `source?`, `session_id?` | respuesta + fuentes + metadatos |
 | `rag_converse` | `question`, `top_k?`, `source?`, `history?`, `session_id?` | respuesta agéntica multi-turno |
 | `rag_reingest` | `source?` | resultado de reindexado |
 | `rag_scrape` | `url`, `max_depth?`, `max_pages?`, `save?`, `ingest?` | páginas rastreadas + ingestadas |
-| `rag_status` | - | estado del sistema |
+| `rag_status` | - | estado del sistema (pgvector) |
+| `graph_retrieve` | `query`, `top_k?`, `method?` | entidades y relaciones del grafo Neo4j |
+| `graph_answer` | `question`, `top_k?`, `method?` | respuesta fundamentada en el grafo |
+| `graph_converse` | `question`, `top_k?`, `method?`, `history?` | conversación agéntica sobre el grafo |
 
 Detalle del contrato: [`docs/agent.md`](docs/agent.md). Variables:
 [`docs/configuration.md`](docs/configuration.md).
+
+## GraphRAG - Grafo de conocimiento con Neo4j
+
+**Código:** `rag_agent_tool/retrieval/graph_store.py`, `rag_agent_tool/retrieval/graph_retrieve.py`.
+
+Además del RAG vectorial sobre pgvector, el sistema mantiene un grafo de conocimiento en Neo4j construido con `SimpleKGPipeline` (de `neo4j-graphrag`). El grafo captura relaciones tipadas entre entidades que la búsqueda por similitud no recupera:
+
+- **Construcción:** los documentos de `data/sources` se cargan, trocean y procesan con un LLM para extraer nodos (`Documento`, `Procedimiento`, `Sistema`, `Técnica`, `Herramienta`) y relaciones (`CONTIENE`, `MENCIÓNA`, `USA`, `DEPENDE_DE`, `APLICA`). `SimpleKGPipeline` genera embeddings, resuelve entidades duplicadas y escribe el grafo.
+- **Consulta:** las tres tools GraphRAG combinan tres estrategias:
+  - `VectorRetriever`: similitud vectorial sobre nodos del grafo.
+  - `Text2Cypher`: traduce la pregunta a Cypher y ejecuta directamente en Neo4j.
+  - Híbrido: ambos métodos combinados con el LLM para generar respuestas fundamentadas.
+
+```bash
+# Levantar Neo4j junto con PostgreSQL
+docker compose up --build -d
+
+# Construir/actualizar el grafo desde los documentos
+python -c "from rag_agent_tool.retrieval.graph_store import build_graph_from_sources; import asyncio; print(asyncio.run(build_graph_from_sources()))"
+
+# Consultar por vector (similitud semántica en Neo4j)
+graph_retrieve query="forensic analysis" method=vector
+
+# Traducir pregunta a Cypher y ejecutar
+graph_retrieve query="qué herramientas usa el procedimiento X?" method=text2cypher
+
+# Híbrido: ambos combinados
+graph_retrieve query="análisis forense Python" method=hybrid
+
+# Responder con GraphRAG (retriever + LLM)
+graph_answer question="¿Cómo se realiza el análisis forense de memoria?"
+```
+
+Configuración Neo4j en `.env`: `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD`.
 
 ## Observabilidad
 
@@ -213,7 +251,7 @@ El proyecto usa `logging` de la librería estándar con formateo **JSON por lín
 Los handlers de archivo o red pueden bloquear (I/O, DNS, etc.). En un servidor FastAPI asyncio o MCP stdio, eso congelaría el event loop o el canal stdio. Con el modo asíncrono:
 
 1. `QueueHandler` escribe el registro en una cola en memoria (rápido, no bloquea).
-2. Un `QueueListener` ejecuta en un hilo dedicado los handlers reales (archivo rotado, stderr).
+2. Un `QueueListener` ejecuta en un hilo dedicado sus handlers (archivo rotado, stderr).
 
 ### Activar modo asíncrono
 
@@ -232,9 +270,9 @@ Si `RAG_LOG_ASYNC=true` y se indica `RAG_LOG_FILE`, los registros van a un archi
 
 Cada registro incluye:
 
-- `request_id` — id de la request actual (vía `contextvars`, propagado entre hilos y asyncio).
-- `operation`, `component` — operación y componente de negocio (inyectables con `set_operation` / `set_component`).
-- `user`, `ip` — usuario y IP del cliente (inyectables con `set_user` / `set_ip`).
+- `request_id` - id de la request actual (vía `contextvars`, propagado entre hilos y asyncio).
+- `operation`, `component` - operación y componente de negocio (inyectables con `set_operation` / `set_component`).
+- `user`, `ip` - usuario y IP del cliente (inyectables con `set_user` / `set_ip`).
 
 Ejemplo de uso en código:
 

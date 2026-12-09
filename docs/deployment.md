@@ -11,9 +11,10 @@ comando.
 | Servicio | Puerto host | Comentario |
 |---|---|---|
 | `pgvector` | 5432 | PostgreSQL + pgvector |
+| `neo4j` | 7687 / 7474 | Grafo de conocimiento (Bolt / Browser) |
 | `rag-api` | 8000 | API REST (FastAPI/uvicorn) |
 
-Servicios: `pgvector`, `rag-api`, `rag-agent`, `rag-retrieval`,
+Servicios: `pgvector`, `neo4j`, `rag-api`, `rag-agent`, `rag-retrieval`,
 `rag-ingest`, `rag-generation`.
 
 ## Pasos

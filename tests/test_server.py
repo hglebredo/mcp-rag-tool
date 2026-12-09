@@ -1,4 +1,4 @@
-"""FEAT001: servidor MCP con 7 tools y contrato compartido con la API REST."""
+"""Servidor MCP con 7 tools RAG + 3 GraphRAG y contrato compartido con la API REST."""
 
 from __future__ import annotations
 
@@ -14,6 +14,10 @@ EXPECTED_TOOLS = {
     "rag_reingest",
     "rag_scrape",
     "rag_status",
+    # GraphRAG tools
+    "graph_retrieve",
+    "graph_answer",
+    "graph_converse",
 }
 
 
@@ -38,6 +42,10 @@ def test_server_registers_seven_tools_with_typed_schemas():
             "rag_reingest": ({"source"}, []),
             "rag_scrape": ({"url", "max_depth", "max_pages", "save", "ingest"}, ["url"]),
             "rag_status": (set(), []),
+            # GraphRAG params
+            "graph_retrieve": ({"query", "top_k", "method"}, ["query"]),
+            "graph_answer": ({"question", "top_k", "method"}, ["question"]),
+            "graph_converse": ({"question", "top_k", "method", "history"}, ["question"]),
         }
         for tool in registered:
             params, required = expected_params[tool.name]

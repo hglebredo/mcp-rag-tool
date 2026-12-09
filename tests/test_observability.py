@@ -1,4 +1,4 @@
-"""FEAT009: observabilidad (logs JSON, request-id, métricas Prometheus)."""
+"""Observabilidad (logs JSON, request-id, métricas Prometheus)."""
 
 from __future__ import annotations
 

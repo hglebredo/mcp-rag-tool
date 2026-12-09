@@ -1,4 +1,4 @@
-"""US011: usar la API REST (los 16 endpoints del contrato)."""
+"""Usar la API REST (los 16 endpoints del contrato)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from api.app import app
 
 
-def test_us011_all_endpoints_respond(monkeypatch):
+def test_all_endpoints_respond(monkeypatch):
     """Todos los endpoints del contrato REST responden correctamente.
 
     El contrato real de la API (api/app.py) tiene 16 rutas; el endpoint

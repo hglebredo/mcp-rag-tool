@@ -1,4 +1,4 @@
-"""US001: consulta al RAG desde un cliente MCP (stdio)."""
+"""Consulta al RAG desde un cliente MCP (stdio)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from api.app import app
 from rag_agent_tool.server import create_server
 
 
-def test_us001_retrieve_then_answer(fake_retrieve, monkeypatch):
+def test_retrieve_then_answer(fake_retrieve, monkeypatch):
     monkeypatch.setattr(
         "rag_agent_tool.agent.tools.answer",
         lambda question, **kw: {
@@ -55,5 +55,5 @@ def test_rest_tools_contract_matches_mcp():
 def test_status_lists_all_tools():
     with TestClient(app) as client:
         status = client.get("/status").json()
-    assert len(status["tools"]) == 7
+    assert len(status["tools"]) == 10
     assert status["version"] == "1.0.0"

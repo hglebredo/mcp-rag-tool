@@ -1,4 +1,4 @@
-"""US003 / FEAT003: indexar un documento largo verificando el chunking inteligente.
+"""Indexar un documento largo verificando el chunking inteligente.
 
 Prueba cortes por párrafo/frase con solapamiento, chunking semántico y que la
 configuración RAG_CHUNK_SIZE / RAG_CHUNK_OVERLAP se respeta en la ingesta.
@@ -82,7 +82,7 @@ def test_settings_read_chunking_variables(monkeypatch):
 
 
 def test_ingest_text_produces_chunked_embeddings(monkeypatch):
-    """US003: un documento largo se divide en chunks con embeddings y dedup."""
+    """Un documento largo se divide en chunks con embeddings y dedup."""
     session = SimpleFakeSession()
     install_fake_session(monkeypatch, session, ingest_mod)
 

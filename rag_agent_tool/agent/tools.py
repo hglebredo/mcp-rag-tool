@@ -207,6 +207,71 @@ def _database_status(collection: str) -> dict[str, Any]:
         }
 
 
+
+
+def graph_retrieve(
+    query: str, top_k: TopK = None, method: str = "hybrid"
+) -> dict[str, Any]:
+    """Recupera entidades y relaciones del grafo de conocimiento Neo4j.
+
+    Args:
+        query: Término o pregunta para buscar en el grafo.
+        top_k: Número máximo de resultados (usa RAG_DEFAULT_TOP_K si se omite).
+        method: ``vector``, ``text2cypher`` o ``hybrid``.
+
+    Returns:
+        Entidades del grafo con ``id``, ``label``, ``properties``, ``score`` y ``type``.
+    """
+    from rag_agent_tool.retrieval.graph_retrieve import graph_retrieve as _graph_retrieve
+
+    return _graph_retrieve(query, top_k=top_k, method=method)
+
+
+@track_tool("graph_answer")
+def graph_answer(
+    question: str, top_k: TopK = None, method: str = "hybrid"
+) -> dict[str, Any]:
+    """Responde una pregunta consultando el grafo de conocimiento Neo4j.
+
+    Combina VectorRetriever y Text2Cypher con un LLM para generar respuestas
+    fundamentadas en las relaciones tipadas del grafo.
+
+    Args:
+        question: Pregunta del usuario.
+        top_k: Número máximo de resultados del grafo.
+        method: Método de recuperación (``vector``, ``text2cypher``, ``hybrid``).
+
+    Returns:
+        ``answer``, contexto graf, y ``metadata`` con método y modelo.
+    """
+    from rag_agent_tool.retrieval.graph_retrieve import graph_answer as _graph_answer
+
+    return _graph_answer(question, top_k=top_k, method=method)
+
+
+@track_tool("graph_converse")
+def graph_converse(
+    question: str,
+    top_k: TopK = None,
+    method: str = "hybrid",
+    history: list[dict[str, str]] | None = None,
+) -> dict[str, Any]:
+    """Conversación agéntica sobre el grafo de conocimiento.
+
+    Args:
+        question: Pregunta actual.
+        top_k: Número máximo de resultados del grafo.
+        method: Método de recuperación.
+        history: Mensajes previos con ``role`` y ``content``.
+
+    Returns:
+        Respuesta fundamentada en el grafo, contexto y metadatos.
+    """
+    from rag_agent_tool.retrieval.graph_retrieve import graph_converse as _graph_converse
+
+    return _graph_converse(question, top_k=top_k, method=method, history=history)
+
+
 TOOL_NAMES = (
     "rag_retrieve",
     "rag_rerank",
@@ -215,4 +280,8 @@ TOOL_NAMES = (
     "rag_reingest",
     "rag_scrape",
     "rag_status",
+    # GraphRAG tools
+    "graph_retrieve",
+    "graph_answer",
+    "graph_converse",
 )
