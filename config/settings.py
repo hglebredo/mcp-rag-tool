@@ -146,6 +146,11 @@ class Settings(BaseSettings):
         default="stdio", validation_alias="MCP_TRANSPORT"
     )
 
+    # API key para protección de endpoints (opcional)
+    api_key: str | None = Field(
+        default=None, validation_alias="RAG_API_KEY"
+    )
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
@@ -189,3 +194,8 @@ def metrics_cfg() -> Settings:
 def reset_settings() -> None:
     """Utilidad para tests: fuerza la lectura completa del entorno."""
     get_settings.cache_clear()
+
+
+def get_api_key() -> str | None:
+    """Devuelve la API key configurada en Settings (o None)."""
+    return get_settings().api_key
