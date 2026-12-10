@@ -4,7 +4,7 @@ The `mcp-rag-tool` is an MCP (Model Context Protocol) server with integrated RES
 
 The system exposes ten tools: the seven vector RAG (`rag_retrieve`, `rag_rerank`, `rag_answer`, `rag_converse`, `rag_reingest`, `rag_scrape` and `rag_status`) and three GraphRAG over Neo4j (`graph_retrieve`, `graph_answer`, `graph_converse`). Vector RAG retrieves semantic fragments by vector similarity in pgvector; GraphRAG queries the knowledge graph with typed entity relationships, combining VectorRetriever (similarity over graph nodes) and Text2Cypher (translation of questions to Cypher). The ingestion pipeline covers loading, preprocessing, deduplication, chunking with overlap, embedding generation and persistence; the optional agentic loop implements a _retrieve → grade → rewrite cycle with configurable limit_ and support for _human-in-the-loop (HITL)_.
 
-## Features at this time of development
+## Capabilities currently available
 
 **Code:** `rag_agent_tool/server.py::create_server`, `rag_agent_tool/agent/tools.py::rag_retrieve`, `rag_agent_tool/agent/agentic.py::rag_answer_agentic`, `rag_agent_tool/ingestion/ingest.py::ingest`.
 
@@ -24,11 +24,9 @@ The system exposes ten tools: the seven vector RAG (`rag_retrieve`, `rag_rerank`
   `RAG_LLM_MAX_RETRIES`, `RAG_LLM_TIMEOUT_SECONDS` and
   `RAG_EMBEDDING_TIMEOUT_SECONDS`.
 - Contract tests, MCP, ingestion, evaluation, observability, resilience
-  and the use cases US001/US002/US010/US011.
+  and the use cases.
 - Multi-layer deployment: `Dockerfile` (`python:3.12-slim`) and `docker-compose.yml` with `pgvector` (5432), `neo4j` (7687/7474), `rag-api` (port 8000) and the layers `rag-agent`, `rag-retrieval`, `rag-ingest`, `rag-generation`; services use `env_file: .env` and `RAG_DATABASE_URL=postgresql+psycopg://rag:rag@pgvector:5432/rag`.
-- Configuration without hardcode (FEAT013/US013): all configuration is
-  read from `.env` / `.env.example` with `RAG_*` prefix
-  (`env_prefix="RAG_"` in `config/settings.py`).
+- Configuration without hardcoded values: all settings are read from `.env` / `.env.example` with prefix `RAG_*` (`env_prefix="RAG_"` in `config/settings.py`).
 - **API key for endpoint protection**: reads the `RAG_API_KEY` environment variable
   (defined in `.env` or the environment). If defined, REST API endpoints
   require `Authorization: Bearer <key>`. Public routes are `/health`, `/`, `/docs`, `/metrics`.
@@ -53,10 +51,10 @@ rag_agent_tool/
 ├── retrieval/           retrieve, rerank (pgvector), graph_store (Neo4j/SimpleKGPipeline), graph_retrieve (GraphRAG)
 ├── generation/        deterministic prompt, generator with citations
 ├── agent/             tools.py (contract), agentic.py (retrieve → grade → rewrite)
-├── observability/     JSON logs, request-id, Prometheus metrics (FEAT009)
+├── observability/     JSON logs, request-id, Prometheus metrics (FEATURE)
 │   └── metrics.py         business metrics, track_llm_call, record_*
 ├── utils/             retries with backoff, OpenAI-compatible client, circuit breaker
-├── evaluation/        RAG metrics (LLM-as-judge), store (FEAT008)
+├── evaluation/        RAG metrics (LLM-as-judge), store (FEATURE)
 ├── security/          (reserved for auth/rate limit)
 api/app.py             FastAPI
 Dockerfile              single image (python:3.12-slim)

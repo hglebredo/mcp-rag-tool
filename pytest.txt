@@ -1,0 +1,446 @@
+C:\Users\hglebredo\AppData\Local\Programs\Python\Python312\Lib\site-packages\pytest_asyncio\plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+........................................................................ [ 31%]
+...............................FFFFFFFFFFFF....FFF...................... [ 63%]
+........................................................................ [ 95%]
+..........                                                               [100%]
+================================== FAILURES ===================================
+_________________ TestGraphSchema.test_schema_has_node_types __________________
+
+self = <tests.test_graph_rag.TestGraphSchema object at 0x000002AC481BAD50>
+
+    def test_schema_has_node_types(self):
+>       from rag_agent_tool.retrieval.graph_store import SCHEMA
+
+tests\test_graph_rag.py:38: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+    """Construcci\u00f3n del grafo de conocimiento con SimpleKGPipeline sobre Neo4j.
+    
+    Carga los documentos de ``data/sources`` (PDF, texto, DOCX), extrae entidades y
+    relaciones mediante un LLM, genera embeddings y escribe el grafo en Neo4j.
+    """
+    
+    from __future__ import annotations
+    
+    import asyncio
+    from pathlib import Path
+    from typing import Any
+    
+>   from neo4j import GraphDatabase
+E   ModuleNotFoundError: No module named 'neo4j'
+
+rag_agent_tool\retrieval\graph_store.py:13: ModuleNotFoundError
+_____________ TestGraphSchema.test_schema_has_relationship_types ______________
+
+self = <tests.test_graph_rag.TestGraphSchema object at 0x000002AC4820E900>
+
+    def test_schema_has_relationship_types(self):
+>       from rag_agent_tool.retrieval.graph_store import SCHEMA
+
+tests\test_graph_rag.py:48: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+    """Construcci\u00f3n del grafo de conocimiento con SimpleKGPipeline sobre Neo4j.
+    
+    Carga los documentos de ``data/sources`` (PDF, texto, DOCX), extrae entidades y
+    relaciones mediante un LLM, genera embeddings y escribe el grafo en Neo4j.
+    """
+    
+    from __future__ import annotations
+    
+    import asyncio
+    from pathlib import Path
+    from typing import Any
+    
+>   from neo4j import GraphDatabase
+E   ModuleNotFoundError: No module named 'neo4j'
+
+rag_agent_tool\retrieval\graph_store.py:13: ModuleNotFoundError
+____________ TestGraphDriver.test_get_neo4j_driver_returns_driver _____________
+
+self = <tests.test_graph_rag.TestGraphDriver object at 0x000002AC48244C20>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000002AC4A9509E0>
+
+    def test_get_neo4j_driver_returns_driver(self, monkeypatch):
+>       from rag_agent_tool.retrieval.graph_store import get_neo4j_driver
+
+tests\test_graph_rag.py:71: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+    """Construcci\u00f3n del grafo de conocimiento con SimpleKGPipeline sobre Neo4j.
+    
+    Carga los documentos de ``data/sources`` (PDF, texto, DOCX), extrae entidades y
+    relaciones mediante un LLM, genera embeddings y escribe el grafo en Neo4j.
+    """
+    
+    from __future__ import annotations
+    
+    import asyncio
+    from pathlib import Path
+    from typing import Any
+    
+>   from neo4j import GraphDatabase
+E   ModuleNotFoundError: No module named 'neo4j'
+
+rag_agent_tool\retrieval\graph_store.py:13: ModuleNotFoundError
+_______________ TestBuildKGPipeline.test_build_returns_pipeline _______________
+
+self = <tests.test_graph_rag.TestBuildKGPipeline object at 0x000002AC482451F0>
+
+    def test_build_returns_pipeline(self):
+        from unittest.mock import patch, MagicMock
+>       from neo4j_graphrag.experimental.pipeline.kg_builder import SimpleKGPipeline
+E       ModuleNotFoundError: No module named 'neo4j_graphrag'
+
+tests\test_graph_rag.py:84: ModuleNotFoundError
+_____________ TestGraphRetrieve.test_hybrid_returns_both_results ______________
+
+self = <tests.test_graph_rag.TestGraphRetrieve object at 0x000002AC482454C0>
+
+    def test_hybrid_returns_both_results(self):
+>       import rag_agent_tool.retrieval.graph_retrieve as gr_module
+
+tests\test_graph_rag.py:126: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+rag_agent_tool\retrieval\graph_retrieve.py:15: in <module>
+    from rag_agent_tool.retrieval.graph_store import build_kg_pipeline, get_neo4j_driver
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+    """Construcci\u00f3n del grafo de conocimiento con SimpleKGPipeline sobre Neo4j.
+    
+    Carga los documentos de ``data/sources`` (PDF, texto, DOCX), extrae entidades y
+    relaciones mediante un LLM, genera embeddings y escribe el grafo en Neo4j.
+    """
+    
+    from __future__ import annotations
+    
+    import asyncio
+    from pathlib import Path
+    from typing import Any
+    
+>   from neo4j import GraphDatabase
+E   ModuleNotFoundError: No module named 'neo4j'
+
+rag_agent_tool\retrieval\graph_store.py:13: ModuleNotFoundError
+____________________ TestGraphRetrieve.test_vector_method _____________________
+
+self = <tests.test_graph_rag.TestGraphRetrieve object at 0x000002AC48245790>
+
+    def test_vector_method(self):
+>       import rag_agent_tool.retrieval.graph_retrieve as gr_module
+
+tests\test_graph_rag.py:157: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+rag_agent_tool\retrieval\graph_retrieve.py:15: in <module>
+    from rag_agent_tool.retrieval.graph_store import build_kg_pipeline, get_neo4j_driver
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+    """Construcci\u00f3n del grafo de conocimiento con SimpleKGPipeline sobre Neo4j.
+    
+    Carga los documentos de ``data/sources`` (PDF, texto, DOCX), extrae entidades y
+    relaciones mediante un LLM, genera embeddings y escribe el grafo en Neo4j.
+    """
+    
+    from __future__ import annotations
+    
+    import asyncio
+    from pathlib import Path
+    from typing import Any
+    
+>   from neo4j import GraphDatabase
+E   ModuleNotFoundError: No module named 'neo4j'
+
+rag_agent_tool\retrieval\graph_store.py:13: ModuleNotFoundError
+__________________ TestGraphRetrieve.test_text2cypher_method __________________
+
+self = <tests.test_graph_rag.TestGraphRetrieve object at 0x000002AC48245A60>
+
+    def test_text2cypher_method(self):
+>       import rag_agent_tool.retrieval.graph_retrieve as gr_module
+
+tests\test_graph_rag.py:175: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+rag_agent_tool\retrieval\graph_retrieve.py:15: in <module>
+    from rag_agent_tool.retrieval.graph_store import build_kg_pipeline, get_neo4j_driver
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+    """Construcci\u00f3n del grafo de conocimiento con SimpleKGPipeline sobre Neo4j.
+    
+    Carga los documentos de ``data/sources`` (PDF, texto, DOCX), extrae entidades y
+    relaciones mediante un LLM, genera embeddings y escribe el grafo en Neo4j.
+    """
+    
+    from __future__ import annotations
+    
+    import asyncio
+    from pathlib import Path
+    from typing import Any
+    
+>   from neo4j import GraphDatabase
+E   ModuleNotFoundError: No module named 'neo4j'
+
+rag_agent_tool\retrieval\graph_store.py:13: ModuleNotFoundError
+__________ TestGraphAnswer.test_graph_answer_calls_retrieve_and_llm ___________
+
+self = <tests.test_graph_rag.TestGraphAnswer object at 0x000002AC48245D90>
+
+    def test_graph_answer_calls_retrieve_and_llm(self):
+>       import rag_agent_tool.retrieval.graph_retrieve as gr_module
+
+tests\test_graph_rag.py:199: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+rag_agent_tool\retrieval\graph_retrieve.py:15: in <module>
+    from rag_agent_tool.retrieval.graph_store import build_kg_pipeline, get_neo4j_driver
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+    """Construcci\u00f3n del grafo de conocimiento con SimpleKGPipeline sobre Neo4j.
+    
+    Carga los documentos de ``data/sources`` (PDF, texto, DOCX), extrae entidades y
+    relaciones mediante un LLM, genera embeddings y escribe el grafo en Neo4j.
+    """
+    
+    from __future__ import annotations
+    
+    import asyncio
+    from pathlib import Path
+    from typing import Any
+    
+>   from neo4j import GraphDatabase
+E   ModuleNotFoundError: No module named 'neo4j'
+
+rag_agent_tool\retrieval\graph_store.py:13: ModuleNotFoundError
+___________ TestGraphConverse.test_graph_converse_includes_history ____________
+
+self = <tests.test_graph_rag.TestGraphConverse object at 0x000002AC48246090>
+
+    def test_graph_converse_includes_history(self):
+>       import rag_agent_tool.retrieval.graph_retrieve as gr_module
+
+tests\test_graph_rag.py:234: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+rag_agent_tool\retrieval\graph_retrieve.py:15: in <module>
+    from rag_agent_tool.retrieval.graph_store import build_kg_pipeline, get_neo4j_driver
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+    """Construcci\u00f3n del grafo de conocimiento con SimpleKGPipeline sobre Neo4j.
+    
+    Carga los documentos de ``data/sources`` (PDF, texto, DOCX), extrae entidades y
+    relaciones mediante un LLM, genera embeddings y escribe el grafo en Neo4j.
+    """
+    
+    from __future__ import annotations
+    
+    import asyncio
+    from pathlib import Path
+    from typing import Any
+    
+>   from neo4j import GraphDatabase
+E   ModuleNotFoundError: No module named 'neo4j'
+
+rag_agent_tool\retrieval\graph_store.py:13: ModuleNotFoundError
+______________ TestBuildGraphContext.test_formats_hybrid_result _______________
+
+self = <tests.test_graph_rag.TestBuildGraphContext object at 0x000002AC48246360>
+
+    def test_formats_hybrid_result(self):
+>       from rag_agent_tool.retrieval.graph_retrieve import (
+            _build_graph_context,
+        )
+
+tests\test_graph_rag.py:270: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+rag_agent_tool\retrieval\graph_retrieve.py:15: in <module>
+    from rag_agent_tool.retrieval.graph_store import build_kg_pipeline, get_neo4j_driver
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+    """Construcci\u00f3n del grafo de conocimiento con SimpleKGPipeline sobre Neo4j.
+    
+    Carga los documentos de ``data/sources`` (PDF, texto, DOCX), extrae entidades y
+    relaciones mediante un LLM, genera embeddings y escribe el grafo en Neo4j.
+    """
+    
+    from __future__ import annotations
+    
+    import asyncio
+    from pathlib import Path
+    from typing import Any
+    
+>   from neo4j import GraphDatabase
+E   ModuleNotFoundError: No module named 'neo4j'
+
+rag_agent_tool\retrieval\graph_store.py:13: ModuleNotFoundError
+_________________ TestGraphHealth.test_graph_health_connected _________________
+
+self = <tests.test_graph_rag.TestGraphHealth object at 0x000002AC48246660>
+
+    def test_graph_health_connected(self):
+>       from rag_agent_tool.retrieval.graph_store import graph_health
+
+tests\test_graph_rag.py:304: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+    """Construcci\u00f3n del grafo de conocimiento con SimpleKGPipeline sobre Neo4j.
+    
+    Carga los documentos de ``data/sources`` (PDF, texto, DOCX), extrae entidades y
+    relaciones mediante un LLM, genera embeddings y escribe el grafo en Neo4j.
+    """
+    
+    from __future__ import annotations
+    
+    import asyncio
+    from pathlib import Path
+    from typing import Any
+    
+>   from neo4j import GraphDatabase
+E   ModuleNotFoundError: No module named 'neo4j'
+
+rag_agent_tool\retrieval\graph_store.py:13: ModuleNotFoundError
+__________________ TestGraphRetrieveTopK.test_respects_top_k __________________
+
+self = <tests.test_graph_rag.TestGraphRetrieveTopK object at 0x000002AC48246960>
+
+    def test_respects_top_k(self):
+>       import rag_agent_tool.retrieval.graph_retrieve as gr_module
+
+tests\test_graph_rag.py:338: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+rag_agent_tool\retrieval\graph_retrieve.py:15: in <module>
+    from rag_agent_tool.retrieval.graph_store import build_kg_pipeline, get_neo4j_driver
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+    """Construcci\u00f3n del grafo de conocimiento con SimpleKGPipeline sobre Neo4j.
+    
+    Carga los documentos de ``data/sources`` (PDF, texto, DOCX), extrae entidades y
+    relaciones mediante un LLM, genera embeddings y escribe el grafo en Neo4j.
+    """
+    
+    from __future__ import annotations
+    
+    import asyncio
+    from pathlib import Path
+    from typing import Any
+    
+>   from neo4j import GraphDatabase
+E   ModuleNotFoundError: No module named 'neo4j'
+
+rag_agent_tool\retrieval\graph_store.py:13: ModuleNotFoundError
+_______________ TestEdgeCases.test_graph_retrieve_empty_results _______________
+
+self = <tests.test_graph_rag.TestEdgeCases object at 0x000002AC48246750>
+
+    def test_graph_retrieve_empty_results(self):
+>       import rag_agent_tool.retrieval.graph_retrieve as gr_module
+
+tests\test_graph_rag.py:404: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+rag_agent_tool\retrieval\graph_retrieve.py:15: in <module>
+    from rag_agent_tool.retrieval.graph_store import build_kg_pipeline, get_neo4j_driver
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+    """Construcci\u00f3n del grafo de conocimiento con SimpleKGPipeline sobre Neo4j.
+    
+    Carga los documentos de ``data/sources`` (PDF, texto, DOCX), extrae entidades y
+    relaciones mediante un LLM, genera embeddings y escribe el grafo en Neo4j.
+    """
+    
+    from __future__ import annotations
+    
+    import asyncio
+    from pathlib import Path
+    from typing import Any
+    
+>   from neo4j import GraphDatabase
+E   ModuleNotFoundError: No module named 'neo4j'
+
+rag_agent_tool\retrieval\graph_store.py:13: ModuleNotFoundError
+________________ TestEdgeCases.test_build_graph_context_empty _________________
+
+self = <tests.test_graph_rag.TestEdgeCases object at 0x000002AC482462A0>
+
+    def test_build_graph_context_empty(self):
+>       from rag_agent_tool.retrieval.graph_retrieve import (
+            _build_graph_context,
+        )
+
+tests\test_graph_rag.py:426: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+rag_agent_tool\retrieval\graph_retrieve.py:15: in <module>
+    from rag_agent_tool.retrieval.graph_store import build_kg_pipeline, get_neo4j_driver
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+    """Construcci\u00f3n del grafo de conocimiento con SimpleKGPipeline sobre Neo4j.
+    
+    Carga los documentos de ``data/sources`` (PDF, texto, DOCX), extrae entidades y
+    relaciones mediante un LLM, genera embeddings y escribe el grafo en Neo4j.
+    """
+    
+    from __future__ import annotations
+    
+    import asyncio
+    from pathlib import Path
+    from typing import Any
+    
+>   from neo4j import GraphDatabase
+E   ModuleNotFoundError: No module named 'neo4j'
+
+rag_agent_tool\retrieval\graph_store.py:13: ModuleNotFoundError
+_________________ TestEdgeCases.test_default_method_is_hybrid _________________
+
+self = <tests.test_graph_rag.TestEdgeCases object at 0x000002AC48245E80>
+
+    def test_default_method_is_hybrid(self):
+>       import rag_agent_tool.retrieval.graph_retrieve as gr_module
+
+tests\test_graph_rag.py:439: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+rag_agent_tool\retrieval\graph_retrieve.py:15: in <module>
+    from rag_agent_tool.retrieval.graph_store import build_kg_pipeline, get_neo4j_driver
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+    """Construcci\u00f3n del grafo de conocimiento con SimpleKGPipeline sobre Neo4j.
+    
+    Carga los documentos de ``data/sources`` (PDF, texto, DOCX), extrae entidades y
+    relaciones mediante un LLM, genera embeddings y escribe el grafo en Neo4j.
+    """
+    
+    from __future__ import annotations
+    
+    import asyncio
+    from pathlib import Path
+    from typing import Any
+    
+>   from neo4j import GraphDatabase
+E   ModuleNotFoundError: No module named 'neo4j'
+
+rag_agent_tool\retrieval\graph_store.py:13: ModuleNotFoundError
+============================== warnings summary ===============================
+tests/test_ingestion.py::test_loaders_read_supported_formats
+tests/test_ingestion.py::test_scrape_bfs_limits_domain_and_depth
+tests/test_ingestion.py::test_scrape_bfs_limits_domain_and_depth
+tests/test_ingestion.py::test_scrape_bfs_limits_domain_and_depth
+tests/test_ingestion.py::test_scrape_does_not_overwrite_pages_between_runs
+tests/test_ingestion.py::test_scrape_does_not_overwrite_pages_between_runs
+  C:\Users\hglebredo\AppData\Local\Programs\Python\Python312\Lib\site-packages\bs4\builder\_lxml.py:124: DeprecationWarning: The 'strip_cdata' option of HTMLParser() has never done anything and will eventually be removed.
+    parser = parser(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_graph_rag.py::TestGraphSchema::test_schema_has_node_types
+FAILED tests/test_graph_rag.py::TestGraphSchema::test_schema_has_relationship_types
+FAILED tests/test_graph_rag.py::TestGraphDriver::test_get_neo4j_driver_returns_driver
+FAILED tests/test_graph_rag.py::TestBuildKGPipeline::test_build_returns_pipeline
+FAILED tests/test_graph_rag.py::TestGraphRetrieve::test_hybrid_returns_both_results
+FAILED tests/test_graph_rag.py::TestGraphRetrieve::test_vector_method - Modul...
+FAILED tests/test_graph_rag.py::TestGraphRetrieve::test_text2cypher_method - ...
+FAILED tests/test_graph_rag.py::TestGraphAnswer::test_graph_answer_calls_retrieve_and_llm
+FAILED tests/test_graph_rag.py::TestGraphConverse::test_graph_converse_includes_history
+FAILED tests/test_graph_rag.py::TestBuildGraphContext::test_formats_hybrid_result
+FAILED tests/test_graph_rag.py::TestGraphHealth::test_graph_health_connected
+FAILED tests/test_graph_rag.py::TestGraphRetrieveTopK::test_respects_top_k - ...
+FAILED tests/test_graph_rag.py::TestEdgeCases::test_graph_retrieve_empty_results
+FAILED tests/test_graph_rag.py::TestEdgeCases::test_build_graph_context_empty
+FAILED tests/test_graph_rag.py::TestEdgeCases::test_default_method_is_hybrid
+15 failed, 211 passed, 6 warnings in 8.43s

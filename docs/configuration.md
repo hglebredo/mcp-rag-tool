@@ -19,7 +19,7 @@ transporte MCP (`MCP_TRANSPORT`).
 | `RAG_EMBEDDING_BATCH_SIZE` | `64` | textos por llamada de embeddings |
 | `RAG_EMBEDDING_BASE_URL` | - | endpoint de embeddings |
 | `RAG_EMBEDDING_API_KEY` | - | API key de embeddings |
-| `RAG_JUDGE_MODEL` | `gpt-4o-mini` | LLM-as-judge (FEAT008) |
+| `RAG_JUDGE_MODEL` | `gpt-4o-mini` | LLM-as-judge |
 | `RAG_DATABASE_URL` | `postgresql+psycopg://postgres:postgres@localhost:5432/rag` | PostgreSQL + pgvector |
 | `RAG_COLLECTION_NAME` | `default` | colección lógica |
 | `RAG_SOURCES_DIR` | `data/sources` | directorio de fuentes para ingesta masiva |
@@ -38,7 +38,7 @@ transporte MCP (`MCP_TRANSPORT`).
 | `RAG_SCRAPING_USER_AGENT` | `mcp-rag-tool/1.0` | User-Agent de scraping y URLs |
 | `RAG_AGENTIC_ENABLED` | `false` | activa el bucle agéntico |
 | `RAG_AGENTIC_MAX_STEPS` | `3` | pasos máximos |
-| `RAG_AGENTIC_HITL` | `false` | pausa HITL (FEAT007) |
+| `RAG_AGENTIC_HITL` | `false` | pausa HITL (pausa humana) |
 | `RAG_SESSION_ENABLED` | `false` | persiste los turnos de `converse`/HITL en la tabla `sessions` |
 | `RAG_SESSION_MAX_TURNS` | `50` | mensajes máximos conservados por sesión |
 | `RAG_REQUEST_TIMEOUT_SECONDS` | `30` | timeout HTTP (web/scraping) |

@@ -4,7 +4,7 @@ La herramienta `mcp-rag-tool` es un servidor MCP (Model Context Protocol) con AP
 
 El sistema expone diez herramientas: las siete RAG vectorial (`rag_retrieve`, `rag_rerank`, `rag_answer`, `rag_converse`, `rag_reingest`, `rag_scrape` y `rag_status`) y tres GraphRAG sobre Neo4j (`graph_retrieve`, `graph_answer`, `graph_converse`). Las tools RAG recuperan fragmentos semánticos por similitud vectorial en pgvector; las tools GraphRAG consultan el grafo de conocimiento con relaciones tipadas entre entidades, combinando VectorRetriever (similitud sobre nodos del grafo) y Text2Cypher (traducción de pregunta a Cypher). El pipeline de ingesta cubre la carga, preprocesamiento, deduplicación, chunking con solapamiento, generación de embeddings y persistencia; el bucle agéntico opcional implementa un _ciclo retrieve_ → _grade_ → _rewrite con límite configurable_ y soporte para _human-in-the-loop (HITL)_.
 
-## Características en este momento del desarrollo
+## Capabilidades disponibles en este momento
 
 **Código:** `rag_agent_tool/server.py::create_server`, `rag_agent_tool/agent/tools.py::rag_retrieve`, `rag_agent_tool/agent/agentic.py::rag_answer_agentic`, `rag_agent_tool/ingestion/ingest.py::ingest`.
 
@@ -24,13 +24,13 @@ El sistema expone diez herramientas: las siete RAG vectorial (`rag_retrieve`, `r
   `RAG_LLM_MAX_RETRIES`, `RAG_LLM_TIMEOUT_SECONDS` y
   `RAG_EMBEDDING_TIMEOUT_SECONDS`.
 - Tests de contrato, MCP, ingesta, evaluación, observabilidad, resiliencia
-  y del caso de uso US001/US002/US010/US011.
+  y de los casos de uso.
 - Despliegue con Docker multi-capa: `Dockerfile`
   (`python:3.12-slim`) y `docker-compose.yml` con `pgvector` (5432),
   `neo4j` (7687/7474), `rag-api` (puerto 8000) y las capas
   `rag-agent`, `rag-retrieval`, `rag-ingest`, `rag-generation`; los servicios
   usan `env_file: .env` y `RAG_DATABASE_URL=postgresql+psycopg://rag:rag@pgvector:5432/rag`.
-- Configuración sin hardcode (FEAT013/US013): toda la configuración se
+- Configuración sin valores hardcodeados: toda la configuración
   lee desde `.env` / `.env.example` con prefijo `RAG_*`
   (`env_prefix="RAG_"` en `config/settings.py`).
 - **API key para protección de endpoints**: se lee la variable de entorno
@@ -58,10 +58,10 @@ rag_agent_tool/
 ├── retrieval/           retrieve, rerank (pgvector), graph_store (Neo4j/SimpleKGPipeline), graph_retrieve (GraphRAG)
 ├── generation/        prompt determinista, generator con citas
 ├── agent/             tools.py (contrato), agentic.py (bucle retrieve → grade → rewrite)
-├── observability/     logs JSON, request-id, métricas Prometheus (FEAT009)
+├── observability/     logs JSON, request-id, métricas Prometheus (FEATURE)
 │   └── metrics.py         métricas de negocio, track_llm_call, record_*
 ├── utils/             reintentos con backoff, cliente OpenAI-compatible, circuit breaker
-├── evaluation/        métricas RAG (LLM-as-judge), store (FEAT008)
+├── evaluation/        métricas RAG (LLM-as-judge), store (FEATURE)
 └── security/          (reservado para auth/rate limit)
 api/app.py             FastAPI
 Dockerfile              imagen única (python:3.12-slim)
