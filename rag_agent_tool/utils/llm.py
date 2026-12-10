@@ -3,13 +3,24 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
-from openai import OpenAI
+from openai import OpenAI, OpenAIError
 
 from config.settings import get_settings
+from rag_agent_tool.observability.metrics import (
+    record_circuit_breaker,
+    record_estimated_cost,
+    record_tokens,
+)
+from rag_agent_tool.utils.circuit_breaker import (
+    CircuitBreaker,
+    CircuitBreakerError,
+    CircuitState,
+)
 from rag_agent_tool.utils.retry import with_retry
-
+from rag_agent_tool.utils.tokens import count_tokens
 
 # Cliente reutilizado por configuración. chat y embeddings pueden tener URLs,
 # keys y timeouts distintos, así que el cache se clavea por la firma completa
@@ -37,7 +48,6 @@ def get_llm_client(*, for_embeddings: bool = False) -> OpenAI:
     llamadas (evita reconstruirlo en cada embed/chat), pero chat y embeddings
     siguen teniendo sus propios clientes cuando sus parámetros difieren.
     """
-    settings = get_settings()
     key = _client_cache_key(for_embeddings)
     cached = _CLIENT_CACHE.get(key)
     if cached is None:
@@ -137,3 +147,122 @@ def chat_json(
             "chat transport is required: pasa un callable `chat` para juzgar"
         )
     return parse_json_object(chat(prompt))
+
+
+# Coste estimado por 1.000 tokens (aprox. gpt-4o-mini, ajusta al proveedor real).
+_COST_PER_1K_INPUT_USD = 0.00015
+_COST_PER_1K_OUTPUT_USD = 0.00060
+
+
+class LLMClient:
+    """Cliente LLM con circuit breaker, retries y métricas de negocio.
+
+    Envuelve ``get_llm_client`` y ``chat_completion`` añadiendo:
+
+    * **Circuit breaker**: tras ``RAG_LLM_CB_FAILURE_THRESHOLD`` fallos
+      consecutivos se abre y rechaza llamadas durante
+      ``RAG_LLM_CB_RECOVERY_TIMEOUT`` segundos.
+    * **Métricas**: registra ``rag_llm_tokens_total``,
+      ``rag_llm_estimated_cost_usd_total`` y transiciones de estado en
+      ``rag_circuit_breaker_state_total``.
+    * **Envoltura de errores**: errores inesperados del proveedor se envuelven
+      en ``OpenAIError`` para que el sistema atrape una sola familia de
+      excepciones.
+    """
+
+    def __init__(
+        self,
+        *,
+        for_embeddings: bool = False,
+        component: str = "llm",
+        failure_threshold: int | None = None,
+        recovery_timeout: float | None = None,
+    ) -> None:
+        self.for_embeddings = for_embeddings
+        self.component = component
+        settings = get_settings()
+        self.failure_threshold = (
+            failure_threshold
+            if failure_threshold is not None
+            else settings.llm_max_retries + 2
+        )
+        self.recovery_timeout = (
+            recovery_timeout if recovery_timeout is not None else 30.0
+        )
+        self._breaker = CircuitBreaker(
+            failure_threshold=self.failure_threshold,
+            recovery_timeout=self.recovery_timeout,
+            expected_exception=OpenAIError,
+            on_transition=_on_breaker_transition,
+        )
+
+    def call(
+        self,
+        messages: list[dict[str, str]],
+        *,
+        model: str | None = None,
+        temperature: float | None = None,
+    ) -> str:
+        """Completa un chat protegida por el circuit breaker.
+
+        Returns el texto de la respuesta. Lanza ``OpenAIError`` si el
+        proveedor falla o el circuit breaker está abierto.
+        """
+        settings = get_settings()
+        input_tokens = count_tokens("\n".join(m.get("content", "") for m in messages))
+
+        def _invoke() -> str:
+            return chat_completion(
+                messages,
+                model=model or settings.llm_model,
+                temperature=(
+                    settings.llm_temperature if temperature is None else temperature
+                ),
+            )
+
+        try:
+            text = self._breaker.call(_invoke)
+        except CircuitBreakerError as exc:
+            record_degraded(self.component)
+            raise OpenAIError(f"Circuit breaker abierto: {exc}") from exc
+        except OpenAIError:
+            raise
+        except Exception as exc:
+            record_degraded(self.component)
+            raise OpenAIError(
+                f"Error inesperado del proveedor LLM: {exc}"
+            ) from exc
+
+        output_tokens = count_tokens(text)
+        total_tokens = input_tokens + output_tokens
+        record_tokens(self.component, total_tokens)
+        estimated_usd = (
+            input_tokens * _COST_PER_1K_INPUT_USD / 1000.0
+            + output_tokens * _COST_PER_1K_OUTPUT_USD / 1000.0
+        )
+        record_estimated_cost(self.component, estimated_usd)
+        return text
+
+
+def _on_breaker_transition(state: CircuitState) -> None:
+    record_circuit_breaker(state.value)
+
+
+def record_degraded(component: str) -> None:
+    """Registra una respuesta degradada (uso interno de LLMClient)."""
+    from rag_agent_tool.observability.metrics import DEGRADED_RESPONSES
+
+    DEGRADED_RESPONSES.labels(component=component).inc()
+
+
+__all__ = [
+    "CircuitBreaker",
+    "CircuitBreakerError",
+    "CircuitState",
+    "LLMClient",
+    "chat_completion",
+    "chat_json",
+    "embed_texts",
+    "get_llm_client",
+    "parse_json_object",
+]

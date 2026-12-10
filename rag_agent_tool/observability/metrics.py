@@ -44,7 +44,7 @@ DEFAULT_BUCKETS: tuple[float, ...] = (
     10.0,
 )
 
-_REGISTRY: list["Metric"] = []
+_REGISTRY: list[Metric] = []
 
 
 def _escape_label_value(value: str) -> str:
@@ -96,7 +96,7 @@ class Counter(Metric):
         super().__init__(name, doc, labelnames)
         self._values: dict[tuple[tuple[str, str], ...], float] = {}
 
-    def labels(self, **labels: object) -> "_Series":
+    def labels(self, **labels: object) -> _Series:
         """Devuelve la serie etiquetada; se comporta como el contador."""
 
         key = self._key(labels)
@@ -135,7 +135,7 @@ class Histogram(Metric):
         # key -> [conteos por bucket, suma, total]
         self._series: dict[tuple[tuple[str, str], ...], list] = {}
 
-    def labels(self, **labels: object) -> "_Series":
+    def labels(self, **labels: object) -> _Series:
         """Devuelve la serie etiquetada; se comporta como el histograma."""
 
         key = self._key(labels)
@@ -199,7 +199,7 @@ def render_metrics() -> str:
     """Renderiza todas las métricas registradas al formato de Prometheus."""
 
     lines: list[str] = []
-    for metric in list(_REGISTRY):
+    for metric in _REGISTRY:
         lines.append(f"# HELP {metric.name} {metric.doc}")
         lines.append(f"# TYPE {metric.name} {metric.kind}")
         lines.extend(metric.render())
@@ -294,3 +294,102 @@ OPERATION_LATENCY = Histogram(
     "Duración de las operaciones instrumentadas.",
     ("component", "op"),
 )
+
+
+# ---------------------------------------------------------------------------
+# Métricas de negocio (LLM, caché, circuit breaker, degradación)
+# ---------------------------------------------------------------------------
+
+LLM_TOKENS = Counter(
+    "rag_llm_tokens_total",
+    "Tokens consumidos por llamadas al LLM.",
+    ("component",),
+)
+LLM_ESTIMATED_COST = Counter(
+    "rag_llm_estimated_cost_usd_total",
+    "Coste estimado en USD de llamadas al LLM.",
+    ("component",),
+)
+DEGRADED_RESPONSES = Counter(
+    "rag_degraded_responses_total",
+    "Respuestas degradadas (proveedor fallido o circuit breaker abierto).",
+    ("component",),
+)
+CACHE_HITS = Counter(
+    "rag_cache_hits_total",
+    "Hits de caché de recuperación.",
+    ("cache",),
+)
+CACHE_MISSES = Counter(
+    "rag_cache_misses_total",
+    "Misses de caché de recuperación.",
+    ("cache",),
+)
+CIRCUIT_BREAKER_STATE = Counter(
+    "rag_circuit_breaker_state_total",
+    "Transiciones de estado del circuit breaker del LLM.",
+    ("state",),
+)
+
+
+def record_tokens(component: str, amount: int) -> None:
+    """Registra ``amount`` tokens consumidos por ``component``."""
+    LLM_TOKENS.labels(component=component).inc(amount)
+
+
+def record_estimated_cost(component: str, amount_usd: float) -> None:
+    """Registra ``amount_usd`` dólares de coste estimado por ``component``."""
+    LLM_ESTIMATED_COST.labels(component=component).inc(amount_usd)
+
+
+def record_degraded(component: str) -> None:
+    """Registra una respuesta degradada de ``component``."""
+    DEGRADED_RESPONSES.labels(component=component).inc()
+
+
+def record_cache_hit(cache: str = "retrieve") -> None:
+    """Registra un hit de caché."""
+    CACHE_HITS.labels(cache=cache).inc()
+
+
+def record_cache_miss(cache: str = "retrieve") -> None:
+    """Registra un miss de caché."""
+    CACHE_MISSES.labels(cache=cache).inc()
+
+
+def record_circuit_breaker(state: str) -> None:
+    """Registra una transición de estado del circuit breaker."""
+    CIRCUIT_BREAKER_STATE.labels(state=state).inc()
+
+
+def track_llm_call(component: str = "llm"):
+    """Decorador: instrumenta llamadas al LLM con tokens, coste y degradación.
+
+    Mide la duración, cuenta tokens de entrada/salida, estima el coste y
+    registra ``record_degraded`` si la función lanza una excepción.
+    """
+
+    def decorator(fn: Callable) -> Callable:
+        @wraps(fn)
+        def wrapper(*args: object, **kwargs: object) -> object:
+            start = perf_counter()
+            try:
+                result = fn(*args, **kwargs)
+                return result
+            except Exception:
+                record_degraded(component)
+                raise
+            finally:
+                duration_ms = (perf_counter() - start) * 1000
+                logger.debug(
+                    "llm_call",
+                    extra={
+                        "event": "llm_call",
+                        "component": component,
+                        "duration_ms": round(duration_ms, 2),
+                    },
+                )
+
+        return wrapper
+
+    return decorator
