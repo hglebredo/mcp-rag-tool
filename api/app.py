@@ -101,6 +101,49 @@ async def observability_middleware(request: Request, call_next: Any) -> Any:
         reset_request_id(token)
 
 
+@app.middleware("http")
+async def api_key_auth_middleware(request: Request, call_next: Any) -> Any:
+    """Middleware que protege los endpoints con una API key Bearer.
+
+    - Rutas públicas (sin protección): /health, /, /docs, /openapi.json, /redoc, /metrics.
+    - Si RAG_API_KEY no está configurada en el entorno, la API queda abierta
+      (compatible con desarrollo local).
+    - Se espera el header Authorization: Bearer <key>.
+    - Si la clave es inválida o falta, devuelve 401.
+    """
+    # Rutas públicas que no requieren API key
+    public_paths = {
+        "/health",
+        "/",
+        "/docs",
+        "/openapi.json",
+        "/redoc",
+        "/metrics",
+    }
+    if request.url.path in public_paths:
+        return await call_next(request)
+
+    # Obtener la API key esperada desde settings
+    from config.settings import get_api_key
+
+    expected_key = get_api_key()
+
+    # Si no hay clave configurada, permitir todo (modo desarrollo/local)
+    if not expected_key:
+        return await call_next(request)
+
+    # Verificar header Authorization: Bearer <key>
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="API key missing or invalid")
+
+    provided_key = auth_header[len("Bearer "):]
+    if provided_key != expected_key:
+        raise HTTPException(status_code=401, detail="Invalid API key")
+
+    return await call_next(request)
+
+
 class InvokeRequest(BaseModel):
     arguments: dict[str, Any] = {}
 
