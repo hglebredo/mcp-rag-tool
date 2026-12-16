@@ -52,14 +52,14 @@ resp = requests.get(f"{BASE_URL}/tools", headers=headers)
 tools = resp.json()
 
 # Ingest a document
-resp = requests.post(f"{BASE_URL}/ingest", 
-                     headers=headers,
-                     json={"source": "data/sources/manual.pdf"})
+resp = requests.post(
+    f"{BASE_URL}/ingest", headers=headers, json={"source": "data/sources/manual.pdf"}
+)
 
 # Answer a question
-resp = requests.post(f"{BASE_URL}/answer",
-                     headers=headers,
-                     json={"question": "¿Qué dice el documento sobre X?"})
+resp = requests.post(
+    f"{BASE_URL}/answer", headers=headers, json={"question": "¿Qué dice el documento sobre X?"}
+)
 ```
 
 ### Agentic Mode

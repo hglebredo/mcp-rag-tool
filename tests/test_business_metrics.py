@@ -72,9 +72,7 @@ def test_metrics_are_isolated_between_tests():
     """El autouse fixture de conftest limpia los valores: este test parte de cero."""
     out = render_metrics()
     # Las métricas están registradas (siempre imprimen #HELP/#TYPE) pero sin valores.
-    assert not any(
-        line.startswith("rag_llm_tokens_total{") for line in out.splitlines()
-    )
+    assert not any(line.startswith("rag_llm_tokens_total{") for line in out.splitlines())
 
     record_tokens("generation", 1)
     out = render_metrics()

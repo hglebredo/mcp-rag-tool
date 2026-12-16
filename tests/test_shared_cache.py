@@ -9,9 +9,10 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+from sqlalchemy.dialects.postgresql import dialect
+
 import db.cache_repo as cache_mod
 from db.models import CacheEntry
-from sqlalchemy.dialects.postgresql import dialect
 from tests.fakes import FakeResult, FakeSession, install_fake_session
 
 
@@ -42,7 +43,7 @@ def test_cache_set_then_get_returns_value_and_counts_hits(monkeypatch):
 
 
 def test_cache_get_missing_returns_none(monkeypatch):
-    session = install_fake_session(monkeypatch, FakeSession(rows=[]), cache_mod)
+    _session = install_fake_session(monkeypatch, FakeSession(rows=[]), cache_mod)
 
     result = cache_mod.get("no-existe")
 
@@ -99,7 +100,7 @@ def test_cache_delete_returns_rows_removed(monkeypatch):
 
 
 def test_cache_delete_missing_returns_zero(monkeypatch):
-    session = install_fake_session(monkeypatch, FakeSession(), cache_mod)
+    _session = install_fake_session(monkeypatch, FakeSession(), cache_mod)
 
     removed = cache_mod.delete("no-existe")
 

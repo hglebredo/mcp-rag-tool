@@ -27,6 +27,38 @@ from rag_agent_tool.utils.tokens import count_tokens
 # (no por un único cliente global).
 _CLIENT_CACHE: dict[tuple[str, str, float, bool], OpenAI] = {}
 
+# Circuit breakers por subsistema (chat / embeddings). Umbral y timeout se
+# leen de RAG_LLM_MAX_RETRIES y RAG_RETRY_BACKOFF_SECONDS para que el
+# operador pueda tuneoarlos desde el entorno sin tocar el código.
+_CB_FAILURE_THRESHOLD = None  # type: ignore[assignment]
+_CB_RECOVERY_TIMEOUT = None  # type: ignore[assignment]
+_breaker_chat: CircuitBreaker | None = None
+_breaker_embed: CircuitBreaker | None = None
+
+
+def _get_breaker(for_embeddings: bool = False) -> CircuitBreaker:
+    """Devuelve (y crea si es necesario) el circuit breaker del subsistema."""
+    global _breaker_chat, _breaker_embed, _CB_FAILURE_THRESHOLD, _CB_RECOVERY_TIMEOUT
+    settings = get_settings()
+    threshold = settings.llm_max_retries + 2
+    timeout = float(settings.retry_backoff_seconds) * 60.0  # p.. 0.5s -> 30s
+    if _CB_FAILURE_THRESHOLD != threshold or _CB_RECOVERY_TIMEOUT != timeout:
+        _CB_FAILURE_THRESHOLD = threshold
+        _CB_RECOVERY_TIMEOUT = timeout
+        _breaker_chat = CircuitBreaker(
+            failure_threshold=threshold,
+            recovery_timeout=timeout,
+            expected_exception=OpenAIError,
+            on_transition=_on_breaker_transition,
+        )
+        _breaker_embed = CircuitBreaker(
+            failure_threshold=threshold,
+            recovery_timeout=timeout,
+            expected_exception=OpenAIError,
+            on_transition=_on_breaker_transition,
+        )
+    return _breaker_embed if for_embeddings else _breaker_chat
+
 
 def _client_cache_key(for_embeddings: bool) -> tuple[str, str, float, bool]:
     settings = get_settings()
@@ -69,17 +101,21 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
         return []
     client = get_llm_client(for_embeddings=True)
     batch_size = max(1, settings.embedding_batch_size)
+    breaker = _get_breaker(for_embeddings=True)
 
     def _embed_batch(batch: list[str]) -> list[list[float]]:
         def _call() -> list[list[float]]:
             resp = client.embeddings.create(model=settings.embedding_model, input=batch)
             return [item.embedding for item in resp.data]
 
-        return with_retry(
-            _call,
-            max_retries=settings.llm_max_retries,
-            backoff_seconds=settings.retry_backoff_seconds,
-        )
+        def _protected() -> list[list[float]]:
+            return with_retry(
+                _call,
+                max_retries=settings.llm_max_retries,
+                backoff_seconds=settings.retry_backoff_seconds,
+            )
+
+        return breaker.call(_protected)
 
     embeddings: list[list[float]] = []
     for start in range(0, len(texts), batch_size):
@@ -96,24 +132,26 @@ def chat_completion(
     """Completa un chat; ``temperature`` anula ``RAG_LLM_TEMPERATURE`` si se indica."""
     settings = get_settings()
     client = get_llm_client()
+    breaker = _get_breaker(for_embeddings=False)
 
     def _call() -> str:
         resp = client.chat.completions.create(
             model=model or settings.llm_model,
             messages=messages,
-            temperature=(
-                settings.llm_temperature if temperature is None else temperature
-            ),
+            temperature=(settings.llm_temperature if temperature is None else temperature),
             max_tokens=settings.llm_max_tokens,
         )
         content = resp.choices[0].message.content
         return content or ""
 
-    return with_retry(
-        _call,
-        max_retries=settings.llm_max_retries,
-        backoff_seconds=settings.retry_backoff_seconds,
-    )
+    def _protected() -> str:
+        return with_retry(
+            _call,
+            max_retries=settings.llm_max_retries,
+            backoff_seconds=settings.retry_backoff_seconds,
+        )
+
+    return breaker.call(_protected)
 
 
 ChatFn = Callable[[str], str]
@@ -143,9 +181,7 @@ def chat_json(
     intentar una llamada de red implícita.
     """
     if chat is None:
-        raise ValueError(
-            "chat transport is required: pasa un callable `chat` para juzgar"
-        )
+        raise ValueError("chat transport is required: pasa un callable `chat` para juzgar")
     return parse_json_object(chat(prompt))
 
 
@@ -182,13 +218,9 @@ class LLMClient:
         self.component = component
         settings = get_settings()
         self.failure_threshold = (
-            failure_threshold
-            if failure_threshold is not None
-            else settings.llm_max_retries + 2
+            failure_threshold if failure_threshold is not None else settings.llm_max_retries + 2
         )
-        self.recovery_timeout = (
-            recovery_timeout if recovery_timeout is not None else 30.0
-        )
+        self.recovery_timeout = recovery_timeout if recovery_timeout is not None else 30.0
         self._breaker = CircuitBreaker(
             failure_threshold=self.failure_threshold,
             recovery_timeout=self.recovery_timeout,
@@ -215,9 +247,7 @@ class LLMClient:
             return chat_completion(
                 messages,
                 model=model or settings.llm_model,
-                temperature=(
-                    settings.llm_temperature if temperature is None else temperature
-                ),
+                temperature=(settings.llm_temperature if temperature is None else temperature),
             )
 
         try:
@@ -229,9 +259,7 @@ class LLMClient:
             raise
         except Exception as exc:
             record_degraded(self.component)
-            raise OpenAIError(
-                f"Error inesperado del proveedor LLM: {exc}"
-            ) from exc
+            raise OpenAIError(f"Error inesperado del proveedor LLM: {exc}") from exc
 
         output_tokens = count_tokens(text)
         total_tokens = input_tokens + output_tokens

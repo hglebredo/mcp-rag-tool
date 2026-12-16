@@ -10,8 +10,8 @@ Or import:
     from agents.observability_report generate_report
 """
 
-import sys
 import requests
+
 from ._auth import authorized_headers
 
 
@@ -21,20 +21,24 @@ def fetch_metrics() -> str | None:
     try:
         resp = requests.get(f"{base_url}/metrics", headers=authorized_headers())
         resp.raise_for_status()
-        return resp.text
-    except Exception:
+    except requests.RequestException:
         return None
+    else:
+        return resp.text
 
 
 def fetch_logs(lines: int = 50) -> list[dict] | None:
     """Call GET /logs and return parsed log entries."""
     base_url = "http://localhost:8000"
     try:
-        resp = requests.get(f"{base_url}/logs", headers=authorized_headers(), params={"lines": lines})
+        resp = requests.get(
+            f"{base_url}/logs", headers=authorized_headers(), params={"lines": lines}
+        )
         resp.raise_for_status()
-        return resp.json().get("lines", [])
-    except Exception:
+    except requests.RequestException:
         return None
+    else:
+        return resp.json().get("lines", [])
 
 
 def fetch_status() -> dict | None:
@@ -43,9 +47,10 @@ def fetch_status() -> dict | None:
     try:
         resp = requests.get(f"{base_url}/status", headers=authorized_headers())
         resp.raise_for_status()
-        return resp.json()
-    except Exception:
+    except requests.RequestException:
         return None
+    else:
+        return resp.json()
 
 
 def generate_report(metrics_lines: int = 200, log_lines: int = 50) -> str:
@@ -142,12 +147,13 @@ def main():
         description="Genera un informe de observabilidad del MCP RAG Tool"
     )
     parser.add_argument(
-        "--metrics-lines", type=int, default=200,
-        help="Número de líneas de métricas a incluir (default: 200)"
+        "--metrics-lines",
+        type=int,
+        default=200,
+        help="Número de líneas de métricas a incluir (default: 200)",
     )
     parser.add_argument(
-        "--log-lines", type=int, default=50,
-        help="Número de líneas de log a incluir (default: 50)"
+        "--log-lines", type=int, default=50, help="Número de líneas de log a incluir (default: 50)"
     )
     args = parser.parse_args()
 

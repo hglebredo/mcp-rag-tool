@@ -11,18 +11,20 @@ from pathlib import Path
 from typing import Any, AsyncIterator, Callable, Iterator
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
-from config.settings import get_settings, retrieval_cfg, cache_cfg
+from config.settings import get_settings
 from db import session_get, session_stats
-from db.cache_repo import purge as cache_purge, stats as cache_stats
+from db.cache_repo import purge as cache_purge
+from db.cache_repo import stats as cache_stats
 from rag_agent_tool import __version__
 from rag_agent_tool.agent import agentic, hitl, tools
 from rag_agent_tool.agent.agentic import converse, rag_answer_agentic
 from rag_agent_tool.ingestion.ingest import ingest
 from rag_agent_tool.ingestion.loaders import SUPPORTED_EXTENSIONS
 from rag_agent_tool.ingestion.scrape import scrape
+from rag_agent_tool.observability import metrics as obs
 from rag_agent_tool.observability import (
     new_request_id,
     render_metrics,
@@ -30,9 +32,8 @@ from rag_agent_tool.observability import (
     set_request_id,
     setup_async_logging,
 )
-from rag_agent_tool.observability import metrics as obs
-from rag_agent_tool.retrieval.retrieve import retrieve
 from rag_agent_tool.retrieval.rerank import rerank
+from rag_agent_tool.retrieval.retrieve import retrieve
 from rag_agent_tool.server import create_server
 
 api_logger = logging.getLogger("rag.api")
@@ -79,12 +80,8 @@ async def observability_middleware(request: Request, call_next: Any) -> Any:
         route = request.scope.get("route")
         # Ruta normalizada para evitar explosión de cardinalidad en 404/sondas.
         route_path = getattr(route, "path", None) or "<unmatched>"
-        obs.HTTP_REQUESTS.labels(
-            method=request.method, path=route_path, status=str(status)
-        ).inc()
-        obs.HTTP_LATENCY.labels(method=request.method, path=route_path).observe(
-            duration
-        )
+        obs.HTTP_REQUESTS.labels(method=request.method, path=route_path, status=str(status)).inc()
+        obs.HTTP_LATENCY.labels(method=request.method, path=route_path).observe(duration)
         level = logging.WARNING if status >= 500 else logging.INFO
         api_logger.log(
             level,
@@ -135,11 +132,11 @@ async def api_key_auth_middleware(request: Request, call_next: Any) -> Any:
     # Verificar header Authorization: Bearer <key>
     auth_header = request.headers.get("Authorization")
     if not auth_header or not auth_header.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="API key missing or invalid")
+        return JSONResponse(status_code=401, content={"detail": "API key missing or invalid"})
 
-    provided_key = auth_header[len("Bearer "):]
+    provided_key = auth_header[len("Bearer ") :]
     if provided_key != expected_key:
-        raise HTTPException(status_code=401, detail="Invalid API key")
+        return JSONResponse(status_code=401, content={"detail": "Invalid API key"})
 
     return await call_next(request)
 
@@ -386,9 +383,7 @@ def evaluate_endpoint(request: EvaluateRequest) -> dict[str, Any]:
     if not request.question.strip():
         raise HTTPException(status_code=400, detail="question no puede estar vacía")
     try:
-        result = evaluate_question(
-            request.question, top_k=request.top_k, source=request.source
-        )
+        result = evaluate_question(request.question, top_k=request.top_k, source=request.source)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {

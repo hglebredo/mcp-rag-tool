@@ -17,9 +17,12 @@ from uuid import uuid4
 _request_id: ContextVar[str] = ContextVar("rag_request_id", default="")
 
 # Atributos estándar de LogRecord: todo lo demás en record.__dict__ es "extra".
-_STANDARD_ATTRS = frozenset(
-    logging.LogRecord("", 0, "", 0, "", (), None).__dict__
-) | {"message", "asctime", "taskName", "request_id"}
+_STANDARD_ATTRS = frozenset(logging.LogRecord("", 0, "", 0, "", (), None).__dict__) | {
+    "message",
+    "asctime",
+    "taskName",
+    "request_id",
+}
 
 
 def _iter_extras(record: logging.LogRecord) -> list[tuple[str, object]]:
@@ -54,10 +57,7 @@ class TextFormatter(logging.Formatter):
 
     def format(self, record: logging.LogRecord) -> str:
         base = super().format(record)
-        extras = " ".join(
-            f"{key}={value}"
-            for key, value in _iter_extras(record)
-        )
+        extras = " ".join(f"{key}={value}" for key, value in _iter_extras(record))
         return f"{base} | {extras}" if extras else base
 
 

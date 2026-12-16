@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import pytest
 
-from config.settings import get_settings, reset_settings
 import rag_agent_tool.ingestion.ingest as ingest_mod
+from config.settings import get_settings, reset_settings
 from rag_agent_tool.ingestion.chunking import chunk_text
 from rag_agent_tool.ingestion.ingest import ingest_text
 from rag_agent_tool.ingestion.semantic_chunking import semantic_chunk_text
@@ -59,9 +59,7 @@ def test_semantic_chunking_falls_back_without_embedder():
 def test_semantic_chunking_splits_on_low_similarity():
     text = "Primera frase larga. Segunda frase larga. Tercera frase larga."
     vectors = [[1.0, 0.0], [0.99, 0.1], [0.0, 1.0]]
-    chunks = semantic_chunk_text(
-        text, chunk_size=80, chunk_overlap=0, embed=lambda _: vectors
-    )
+    chunks = semantic_chunk_text(text, chunk_size=80, chunk_overlap=0, embed=lambda _: vectors)
     assert len(chunks) == 2
     assert "Primera frase larga" in chunks[0]
     assert "Tercera frase larga" in chunks[1]

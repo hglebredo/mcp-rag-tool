@@ -34,7 +34,8 @@ def test_context_precision_partial():
     # dos contextos relevantes, uno no: precision@3 = 2/3
     chat = FakeChat(
         responses=[
-            '{"verdicts": [{"id": 1, "verdict": 1}, {"id": 2, "verdict": 1}, {"id": 3, "verdict": 0}]}',
+            '{"verdicts": [{"id": 1, "verdict": 1}, {"id": 2, "verdict": 1}, '
+            '{"id": 3, "verdict": 0}]}',
         ]
     )
     result = context_precision_at_k("q", "resp", ["A", "B", "C"], chat=chat)
@@ -54,9 +55,7 @@ def test_context_precision_requires_chat():
 
 
 def test_context_precision_handles_dict_contexts(fake_chat):
-    result = context_precision_at_k(
-        "q", "resp", [{"text": "A"}, {"text": "B"}], chat=fake_chat
-    )
+    result = context_precision_at_k("q", "resp", [{"text": "A"}, {"text": "B"}], chat=fake_chat)
     assert result["score"] == 1.0
 
 
@@ -73,9 +72,7 @@ def test_context_texts_accepts_retrieve_shape_and_text_alias():
 
 
 def test_context_precision_handles_numbered_ids():
-    chat = FakeChat(
-        responses=['{"verdicts": [{"id": 2, "verdict": 1}, {"id": 1, "verdict": 0}]}']
-    )
+    chat = FakeChat(responses=['{"verdicts": [{"id": 2, "verdict": 1}, {"id": 1, "verdict": 0}]}'])
     result = context_precision_at_k("q", "resp", ["A", "B", "C"], chat=chat)
     assert result["verdicts"] == [0, 1, 0]
 
@@ -88,7 +85,8 @@ def test_context_precision_handles_numbered_ids():
 def test_recall_at_k():
     chat = FakeChat(
         responses=[
-            '{"verdicts": [{"id": 1, "verdict": 1}, {"id": 2, "verdict": 1}, {"id": 3, "verdict": 0}]}',
+            '{"verdicts": [{"id": 1, "verdict": 1}, {"id": 2, "verdict": 1}, '
+            '{"id": 3, "verdict": 0}]}',
         ]
     )
     result = recall_at_k("q", "resp", ["A", "B", "C"], chat=chat)
@@ -184,7 +182,9 @@ def test_hallucination_count_none():
 
 def test_hallucination_count_found():
     result = hallucination_count(
-        "q", "resp", ["A"],
+        "q",
+        "resp",
+        ["A"],
         chat=FakeChat(responses=['{"hallucinations": ["no soportado"]}']),
     )
     assert result["count"] == 1
@@ -204,7 +204,8 @@ def test_hallucination_count_empty_context():
 def test_evaluate_answer_runs_all_metrics():
     chat = FakeChat(
         responses=[
-            '{"verdicts": [{"id": 1, "verdict": 1, "reason": "ok"}, {"id": 2, "verdict": 1, "reason": "ok"}]}',
+            '{"verdicts": [{"id": 1, "verdict": 1, "reason": "ok"}, '
+            '{"id": 2, "verdict": 1, "reason": "ok"}]}',
             '{"verdicts": [{"id": 1, "verdict": 1, "reason": "ok"}]}',
             '{"statements": ["La respuesta es correcta"]}',
             '{"verdicts": [{"id": 1, "verdict": 1, "reason": "ok"}]}',
@@ -240,7 +241,8 @@ def test_evaluate_question_pipeline_with_injections():
     """``evaluate_question`` corre retrieve + answer y evalúa el resultado."""
     chat = FakeChat(
         responses=[
-            '{"verdicts": [{"id": 1, "verdict": 1, "reason": "ok"}, {"id": 2, "verdict": 1, "reason": "ok"}]}',
+            '{"verdicts": [{"id": 1, "verdict": 1, "reason": "ok"}, '
+            '{"id": 2, "verdict": 1, "reason": "ok"}]}',
             '{"verdicts": [{"id": 1, "verdict": 1, "reason": "ok"}]}',
             '{"statements": ["La respuesta es correcta"]}',
             '{"verdicts": [{"id": 1, "verdict": 1, "reason": "ok"}]}',

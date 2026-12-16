@@ -26,7 +26,7 @@ import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import Callable
 
 # Permitir ejecutar desde el raíz del proyecto sin instalar el paquete.
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -128,9 +128,7 @@ def run_items(
         if progress is not None:
             progress(idx, item)
         try:
-            rows.append(
-                evaluate_item(item, top_k=top_k, agentic=agentic, source=source)
-            )
+            rows.append(evaluate_item(item, top_k=top_k, agentic=agentic, source=source))
         except Exception as exc:  # noqa: BLE001 - se registra por item
             rows.append({"question": item["question"], "error": str(exc)})
     summary = summarize(rows, dataset="", top_k=top_k, agentic=agentic)
@@ -145,11 +143,21 @@ def run_items(
 def main() -> int:
     parser = argparse.ArgumentParser(description="Evalúa el RAG contra un dataset JSONL.")
     parser.add_argument("--dataset", required=True, help="Ruta al archivo JSONL.")
-    parser.add_argument("--top-k", type=int, default=None, help="Chunks por consulta (default: RAG_DEFAULT_TOP_K).")
-    parser.add_argument("--agentic", action="store_true", help="Usar el bucle agéntico para generar respuestas.")
+    parser.add_argument(
+        "--top-k", type=int, default=None, help="Chunks por consulta (default: RAG_DEFAULT_TOP_K)."
+    )
+    parser.add_argument(
+        "--agentic", action="store_true", help="Usar el bucle agéntico para generar respuestas."
+    )
     parser.add_argument("--source", default=None, help="Filtrar por una fuente concreta.")
-    parser.add_argument("--store", action="store_true", help="Guardar resultados en PostgreSQL (tabla rag_eval_runs).")
-    parser.add_argument("--output", default=None, help="Escribir resultados completos a este archivo JSON.")
+    parser.add_argument(
+        "--store",
+        action="store_true",
+        help="Guardar resultados en PostgreSQL (tabla rag_eval_runs).",
+    )
+    parser.add_argument(
+        "--output", default=None, help="Escribir resultados completos a este archivo JSON."
+    )
     args = parser.parse_args()
 
     dataset_path = Path(args.dataset)

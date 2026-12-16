@@ -16,21 +16,15 @@ def test_all_endpoints_respond(monkeypatch):
     monkeypatch.setattr("rag_agent_tool.agent.tools.rag_status", lambda: {"status": "ok"})
     monkeypatch.setattr("api.app.ingest", lambda **kwargs: {"ok": True})
     monkeypatch.setattr("api.app.scrape", lambda **kwargs: {"ok": True})
-    monkeypatch.setattr(
-        "api.app.retrieve", lambda query, top_k=None, source=None: [{"id": 1}]
-    )
+    monkeypatch.setattr("api.app.retrieve", lambda query, top_k=None, source=None: [{"id": 1}])
     monkeypatch.setattr("api.app.converse", lambda **kwargs: {"ok": True})
     monkeypatch.setattr("api.app.rag_answer_agentic", lambda **kwargs: {"ok": True})
     monkeypatch.setattr(
         "rag_agent_tool.agent.agentic.resume_agentic",
         lambda pending, decision=None: {"ok": True},
     )
-    monkeypatch.setattr(
-        "api.app.cache_stats", lambda: {"entries": 0, "total_hits": 0}
-    )
-    monkeypatch.setattr(
-        "api.app.session_stats", lambda: {"active_sessions": 0, "total_turns": 0}
-    )
+    monkeypatch.setattr("api.app.cache_stats", lambda: {"entries": 0, "total_hits": 0})
+    monkeypatch.setattr("api.app.session_stats", lambda: {"active_sessions": 0, "total_turns": 0})
     monkeypatch.setattr(
         "rag_agent_tool.evaluation.metrics.evaluate_question",
         lambda question, **kwargs: {"answer": "", "sources": [], "metrics": {}},

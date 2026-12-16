@@ -267,8 +267,13 @@ Example usage in code:
 
 ```python
 from rag_agent_tool.observability import (
-    get_logger, set_request_id, reset_request_id,
-    set_operation, reset_operation, set_user, reset_ip,
+    get_logger,
+    set_request_id,
+    reset_request_id,
+    set_operation,
+    reset_operation,
+    set_user,
+    reset_ip,
 )
 
 logger = get_logger("rag.ingestion")
@@ -285,6 +290,7 @@ finally:
     reset_operation(op)
     reset_user(None)
     reset_ip(None)
+```
 
 Logs are always written to **stderr** to not contaminate the MCP stdio channel.
 

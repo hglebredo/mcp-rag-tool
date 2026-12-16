@@ -56,8 +56,8 @@ USER appuser
 EXPOSE 8000
 
 # Variables con valores por defecto razonables para contenedor
-ENV RAG_DATABASE_URL=postgresql+psycopg://rag:rag@pgvector:5432/rag \
-    NEO4J_URI=bolt://neo4j:7687 \
+ENV RAG_DATABASE_URL=postgresql+psycopg://rag:rag@localhost:5432/rag \
+    NEO4J_URI=bolt://localhost:7687 \
     RAG_SOURCES_DIR=/app/data/sources \
     RAG_ALLOW_WEB=false \
     RAG_ALLOW_SCRAPING=false \

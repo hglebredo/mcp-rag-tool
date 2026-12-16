@@ -32,13 +32,14 @@ logger = get_logger(__name__)
 # Respuesta canónica del generador cuando el contexto no responde la pregunta.
 _INSUFFICIENT_TEXT = "No encontré información suficiente en las fuentes para responder."
 
+
 # Categorías de transitoriedad para degradar según la causa, no por texto.
 class TransientKind:
-    NO_EVIDENCE = "no_evidence"   # el contexto no responde la pregunta
-    RATE_LIMIT = "rate_limit"    # 429 / rate limit: reintentar
-    SERVER = "server"            # 5xx: reintentar
-    TIMEOUT = "timeout"          # límite de tiempo: reintentar
-    INVALID = "invalid"          # argumento/JSON inválido: no reintentar
+    NO_EVIDENCE = "no_evidence"  # el contexto no responde la pregunta
+    RATE_LIMIT = "rate_limit"  # 429 / rate limit: reintentar
+    SERVER = "server"  # 5xx: reintentar
+    TIMEOUT = "timeout"  # límite de tiempo: reintentar
+    INVALID = "invalid"  # argumento/JSON inválido: no reintentar
 
 
 def classify_transient(exc: Exception) -> TransientKind:
@@ -48,7 +49,7 @@ def classify_transient(exc: Exception) -> TransientKind:
     (no en una comparación literal de texto), así que tolera variantes de
     redacción de los proveedores.
     """
-    from rag_agent_tool.utils.retry import TRANSIENT_MARKERS, is_transient
+    from rag_agent_tool.utils.retry import is_transient
 
     if isinstance(exc, (ValueError, TypeError, KeyError)):
         return TransientKind.INVALID
@@ -97,6 +98,7 @@ def _persist_session(session_id: str | None, turns: list[dict[str, str]]) -> Non
 
 # ── Juez y reescritura ─────────────────────────────────────────────────
 
+
 def _grade(
     answer_text: str,
     *,
@@ -139,6 +141,7 @@ def _rewrite_query(
 
 
 # ── API pública ────────────────────────────────────────────────────────
+
 
 def rag_answer_agentic(
     question: str,
@@ -203,9 +206,7 @@ def rag_answer_agentic(
         if hitl_on:
             # HITL: pausa antes de generar la respuesta; no se llama a answer().
             break
-        last_result = answer(
-            current_question, top_k=top_k, source=source, chunks=chunks
-        )
+        last_result = answer(current_question, top_k=top_k, source=source, chunks=chunks)
         answer_text = last_result.get("answer", "")
         insufficient = _grade(answer_text, grade_fn=grade_fn)
 
@@ -219,9 +220,7 @@ def rag_answer_agentic(
                     "steps": step,
                     "final_query": current_question,
                     "degraded": insufficient and step == steps_limit,
-                    "message": _INSUFFICIENT_TEXT
-                    if insufficient and step == steps_limit
-                    else None,
+                    "message": _INSUFFICIENT_TEXT if insufficient and step == steps_limit else None,
                 },
             }
             last_result.update(final)
@@ -325,13 +324,9 @@ def resume_agentic(
     if not decision.approved:
         return {**base, "answer": None, "rejected": True}
 
-    updated_history = _history_with_answer(
-        pending.history, question, decision.edited_answer or ""
-    )
+    updated_history = _history_with_answer(pending.history, question, decision.edited_answer or "")
     if decision.edited_answer is not None:
-        chunks = (
-            decision.edited_chunks if decision.edited_chunks is not None else pending.chunks
-        )
+        chunks = decision.edited_chunks if decision.edited_chunks is not None else pending.chunks
         _persist_session(pending.session_id, updated_history)
         return {
             **base,
@@ -347,9 +342,7 @@ def resume_agentic(
     chunks = decision.edited_chunks if decision.edited_chunks is not None else pending.chunks
     answer = answer_fn or _default_generator().answer
     result = answer(question, top_k=pending.top_k, source=pending.source, chunks=chunks)
-    updated_history = _history_with_answer(
-        pending.history, question, result.get("answer", "")
-    )
+    updated_history = _history_with_answer(pending.history, question, result.get("answer", ""))
     _persist_session(pending.session_id, updated_history)
     result = {**result, **base, "rejected": False}
     result["history"] = updated_history

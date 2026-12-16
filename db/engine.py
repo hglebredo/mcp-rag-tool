@@ -9,10 +9,9 @@ pedirla a través de :func:`get_sessionmaker` o usar
 from __future__ import annotations
 
 from contextlib import contextmanager
-from typing import Any, Iterator
+from typing import Iterator
 
-from sqlalchemy import create_engine, func, select, text
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 

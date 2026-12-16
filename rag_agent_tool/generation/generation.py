@@ -16,8 +16,9 @@ import hashlib
 import re
 from typing import Any
 
-from config.settings import get_settings, llm_cfg
-from db.cache_repo import get as cache_get, set as cache_set
+from config.settings import get_settings
+from db.cache_repo import get as cache_get
+from db.cache_repo import set as cache_set
 from rag_agent_tool.generation.prompt import build_messages_with_context
 from rag_agent_tool.observability.logging import get_logger
 from rag_agent_tool.retrieval.retrieve import retrieve

@@ -15,8 +15,8 @@ from db.engine import (  # noqa: F401
     get_engine,
     get_sessionmaker,
     init_db,
-    session_scope,
     reset_db_state,
+    session_scope,
 )
 from db.session_repo import (  # noqa: F401
     session_get,
