@@ -10,7 +10,7 @@ from rag_agent_tool.observability.metrics import render_metrics, track_llm_call
 def _has_value_line(out: str, metric: str, **labels) -> bool:
     """Devuelve True si hay una línea de valor (no #HELP/#TYPE) para la métrica."""
     label_str = ",".join(f'{k}="{v}"' for k, v in labels.items())
-    prefix = f'{metric}{{{label_str}}}'
+    prefix = f"{metric}{{{label_str}}}"
     return any(line.startswith(prefix) for line in out.splitlines())
 
 

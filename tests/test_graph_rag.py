@@ -80,9 +80,10 @@ class TestBuildKGPipeline:
     """Verifica que build_kg_pipeline construye el pipeline correctamente."""
 
     def test_build_returns_pipeline(self):
-        from unittest.mock import patch, MagicMock
-        from neo4j_graphrag.experimental.pipeline.kg_builder import SimpleKGPipeline
+        from unittest.mock import patch
+
         from neo4j import GraphDatabase
+        from neo4j_graphrag.experimental.pipeline.kg_builder import SimpleKGPipeline
 
         # Use a real driver and mock the OpenAI classes.
         with patch.object(
@@ -97,13 +98,10 @@ class TestBuildKGPipeline:
                     lambda self, *, model=None: None,
                 ):
                     # Patch SimpleKGPipeline.__init__ to skip its complex config system.
-                    orig_init = SimpleKGPipeline.__init__
 
                     def mock_init(self, *args, **kwargs):  # noqa: ANN001, ANN202
                         self.llm = kwargs.get("llm") or args[0] if args else None
-                        self.driver = kwargs.get("driver") or getattr(
-                            self, "driver", None
-                        )
+                        self.driver = kwargs.get("driver") or getattr(self, "driver", None)
                         self.embedder = kwargs.get("embedder")
 
                     with patch.object(SimpleKGPipeline, "__init__", mock_init):  # type: ignore[assignment]
@@ -256,8 +254,8 @@ class TestGraphConverse:
 
             assert "answer" in result
             assert "history" in result
-            # El historial original m\u00e1s la nueva respuesta del asistente.
-            assert len(result["history"]) == 3
+            # El historial original más la nueva pregunta y respuesta del asistente.
+            assert len(result["history"]) == 4
         finally:
             gr_module.graph_retrieve = orig_retrieve  # type: ignore[assignment]
             gr_module.chat_completion = orig_chat  # type: ignore[assignment]
@@ -356,7 +354,7 @@ class TestGraphRetrieveTopK:
                 "cypher_query": "",
             }
 
-            result = tools_graph_retrieve("test", top_k=10)
+            tools_graph_retrieve("test", top_k=10)
             assert captured["top_k"] == 10
         finally:
             gr_module._graph_vector_retrieve = orig_vec  # type: ignore[assignment]
@@ -427,12 +425,14 @@ class TestEdgeCases:
             _build_graph_context,
         )
 
-        context = _build_graph_context({
-            "method": "hybrid",
-            "vector_results": [],
-            "cypher_query": "",
-            "cypher_results": [],
-        })
+        context = _build_graph_context(
+            {
+                "method": "hybrid",
+                "vector_results": [],
+                "cypher_query": "",
+                "cypher_results": [],
+            }
+        )
         assert len(context) > 0  # al menos dice el m\u00e9todo
 
     def test_default_method_is_hybrid(self):

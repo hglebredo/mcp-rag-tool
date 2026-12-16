@@ -86,9 +86,7 @@ def fake_retrieve(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
             "metadata": {},
         },
     ]
-    monkeypatch.setattr(
-        "rag_agent_tool.agent.tools.retrieve", lambda *a, **k: list(chunks)
-    )
+    monkeypatch.setattr("rag_agent_tool.agent.tools.retrieve", lambda *a, **k: list(chunks))
     return chunks
 
 

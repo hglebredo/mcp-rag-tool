@@ -17,9 +17,8 @@ from db.models import SessionState
 
 def session_set(session_id: str, turns: List[Dict[str, Any]]) -> None:
     """Guarda o reemplaza los turnos de una sesión (upsert atómico)."""
-    stmt = (
-        SessionState.__table__.insert()
-        .values(session_id=session_id, state={"turns": list(turns)})
+    stmt = SessionState.__table__.insert().values(
+        session_id=session_id, state={"turns": list(turns)}
     )
     with session_scope() as s:
         s.execute(stmt)
@@ -43,7 +42,6 @@ def session_stats() -> Dict[str, Any]:
         total = s.execute(select(func.count()).select_from(SessionState)).scalar_one()
         rows = s.execute(select(SessionState)).scalars().all()
         total_turns = sum(
-            len(row.state.get("turns", [])) if isinstance(row.state, dict) else 0
-            for row in rows
+            len(row.state.get("turns", [])) if isinstance(row.state, dict) else 0 for row in rows
         )
     return {"active_sessions": int(total or 0), "total_turns": int(total_turns)}

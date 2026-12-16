@@ -8,13 +8,14 @@ Or import:
 """
 
 import sys
+
 import requests
-from ._auth import authorized_headers, get_api_key
+
+from ._auth import authorized_headers
 
 
 def list_tools() -> dict:
     """Call GET /tools and return the list of registered tools."""
-    from api.app import app
     # We need the base URL - use a default or detect
     # For simplicity, use localhost:8000
     base_url = "http://localhost:8000"
@@ -34,7 +35,7 @@ def main():
             print(f"  - {name}")
             if desc:
                 print(f"    {desc}")
-    except Exception as e:
+    except requests.RequestException as e:
         print(f"❌ Error: {e}")
         print("   Asegúrate de que el servidor MCP esté corriendo en http://localhost:8000")
         print("   y de que RAG_API_KEY esté configurado si es necesario.")

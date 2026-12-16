@@ -29,9 +29,7 @@ def _cosine(a: list[float], b: list[float]) -> float:
     return dot / (norm_a * norm_b)
 
 
-def _apply_overlap(
-    chunks: list[str], *, chunk_size: int, chunk_overlap: int
-) -> list[str]:
+def _apply_overlap(chunks: list[str], *, chunk_size: int, chunk_overlap: int) -> list[str]:
     if chunk_overlap <= 0:
         return chunks
     result: list[str] = []
@@ -72,9 +70,7 @@ def semantic_chunk_text(
     if len(vectors) != len(sentences):
         raise ValueError("embed debe devolver un vector por frase")
 
-    similarities = [
-        _cosine(vectors[i - 1], vectors[i]) for i in range(1, len(sentences))
-    ]
+    similarities = [_cosine(vectors[i - 1], vectors[i]) for i in range(1, len(sentences))]
     threshold = sorted(similarities)[len(similarities) // 2]
 
     groups: list[str] = []
@@ -83,7 +79,9 @@ def semantic_chunk_text(
     for index, sentence in enumerate(sentences):
         candidate_len = current_len + len(sentence) + (1 if current else 0)
         boundary = index > 0 and similarities[index - 1] < threshold
-        if current and (candidate_len > chunk_size or (boundary and current_len >= chunk_size // 2)):
+        if current and (
+            candidate_len > chunk_size or (boundary and current_len >= chunk_size // 2)
+        ):
             groups.append(" ".join(current))
             current = []
             current_len = 0
@@ -98,9 +96,5 @@ def semantic_chunk_text(
         if len(group) <= chunk_size:
             split_groups.append(group)
         else:
-            split_groups.extend(
-                chunk_text(group, chunk_size=chunk_size, chunk_overlap=0)
-            )
-    return _apply_overlap(
-        split_groups, chunk_size=chunk_size, chunk_overlap=chunk_overlap
-    )
+            split_groups.extend(chunk_text(group, chunk_size=chunk_size, chunk_overlap=0))
+    return _apply_overlap(split_groups, chunk_size=chunk_size, chunk_overlap=chunk_overlap)

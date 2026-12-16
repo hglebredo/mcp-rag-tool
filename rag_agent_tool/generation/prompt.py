@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 from config.settings import get_settings
-from rag_agent_tool.retrieval.retrieve import retrieve
 from rag_agent_tool.utils.tokens import count_tokens
 
 SYSTEM_PROMPT = """Eres un asistente RAG. Responde SOLO usando el CONTEXTO numerado.

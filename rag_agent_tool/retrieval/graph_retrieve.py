@@ -10,9 +10,8 @@ from __future__ import annotations
 from typing import Any
 
 from config.settings import get_settings
-from rag_agent_tool.generation.generation import Generator
 from rag_agent_tool.observability.logging import get_logger
-from rag_agent_tool.retrieval.graph_store import build_kg_pipeline, get_neo4j_driver
+from rag_agent_tool.retrieval.graph_store import get_neo4j_driver
 from rag_agent_tool.utils.llm import chat_completion
 
 logger = get_logger(__name__)
@@ -39,20 +38,31 @@ def _graph_vector_retrieve(query: str, top_k: int = 5) -> list[dict[str, Any]]:
         return_properties=True,
     )
 
-    results = retriever.retrieve(query=query, top_k=top_k)
+    raw = retriever.search(query_text=query, top_k=top_k)
 
     items: list[dict[str, Any]] = []
-    for r in results:
+    for record in raw.records:
+        data = record.data()
+        node = data.get("node", {})
+        if hasattr(node, "get"):
+            node_id = node.get("element_id") or node.get("id")
+            labels = list(node.get("labels", [])) if hasattr(node, "get") else []
+            props = dict(node) if hasattr(node, "items") else {}
+        else:
+            node_id = data.get("id") or data.get("element_id")
+            labels = []
+            props = {}
         items.append(
             {
-                "id": getattr(r, "entity_id", None),
-                "label": getattr(r, "label", ""),
-                "properties": getattr(r, "properties", {}),
-                "score": getattr(r, "score", 0.0),
+                "id": node_id,
+                "label": labels[0] if labels else "",
+                "properties": props,
+                "score": data.get("score", 0.0),
                 "type": "vector",
             }
         )
 
+    driver.close()
     return items
 
 
@@ -71,18 +81,25 @@ def _graph_text2cypher(query: str) -> dict[str, Any]:
         neo4j_schema=None,  # se infiere autom\u00e1ticamente
     )
 
-    result = retriever.retrieve(query=query)
+    raw = retriever.search(query_text=query)
+
+    cypher_query = ""
+    rows: list[dict[str, Any]] = []
+    if raw.metadata:
+        cypher_query = raw.metadata.get("cypher_query", "") or raw.metadata.get("query", "")
+    for record in raw.records:
+        rows.append(record.data())
+
+    driver.close()
 
     return {
-        "cypher_query": getattr(result, "generated_cypher", ""),
-        "results": [dict(r) for r in getattr(result, "results", [])],
+        "cypher_query": cypher_query,
+        "results": rows,
         "type": "text2cypher",
     }
 
 
-def graph_retrieve(
-    query: str, top_k: int | None = None, method: str = "hybrid"
-) -> dict[str, Any]:
+def graph_retrieve(query: str, top_k: int | None = None, method: str = "hybrid") -> dict[str, Any]:
     """Recupera contexto del grafo de conocimiento.
 
     Args:
@@ -159,9 +176,7 @@ def _build_graph_context(retrieve_result: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def graph_answer(
-    question: str, top_k: int | None = None, method: str = "hybrid"
-) -> dict[str, Any]:
+def graph_answer(question: str, top_k: int | None = None, method: str = "hybrid") -> dict[str, Any]:
     """Responde una pregunta consultando el grafo de conocimiento.
 
     Combina la recuperaci\u00f3n del grafo (VectorRetriever + Text2Cypher) con un LLM
@@ -244,11 +259,15 @@ def graph_converse(
 
     answer = chat_completion(messages, model=settings.llm_model)
 
+    full_history = list(history or [])
+    full_history.append({"role": "user", "content": question})
+    full_history.append({"role": "assistant", "content": answer or ""})
+
     return {
         "answer": answer or "No se pudo generar una respuesta.",
         "graph_context": retrieve_result,
         "method": method,
         "model": settings.llm_model,
         "question": question,
-        "history": messages if not history else history + [{"role": "assistant", "content": answer}],
+        "history": full_history,
     }

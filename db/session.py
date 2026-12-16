@@ -114,12 +114,9 @@ def session_stats() -> dict[str, Any]:
     """Estadísticas globales de sesiones: activas y turnos totales."""
     init_db()
     with session_scope() as session:
-        total = session.execute(
-            select(func.count()).select_from(SessionState)
-        ).scalar_one()
+        total = session.execute(select(func.count()).select_from(SessionState)).scalar_one()
         rows = session.execute(select(SessionState)).scalars().all()
         total_turns = sum(
-            len(row.state.get("turns", [])) if isinstance(row.state, dict) else 0
-            for row in rows
+            len(row.state.get("turns", [])) if isinstance(row.state, dict) else 0 for row in rows
         )
     return {"active_sessions": int(total or 0), "total_turns": int(total_turns)}

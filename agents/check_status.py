@@ -7,7 +7,10 @@ Or import:
     from agents.check_status import check_status
 """
 
+import sys
+
 import requests
+
 from ._auth import authorized_headers
 
 
@@ -59,7 +62,7 @@ def main():
 
         print("\n✅ Estado consultado correctamente")
 
-    except Exception as e:
+    except requests.RequestException as e:
         print(f"❌ Error al consultar estado: {e}")
         print("   Asegúrate de que el servidor MCP esté corriendo en http://localhost:8000")
         sys.exit(1)

@@ -11,6 +11,7 @@ from pathlib import Path
 ENV_PATH = Path(__file__).parent.parent / ".env"
 if ENV_PATH.exists():
     from dotenv import load_dotenv
+
     load_dotenv(dotenv_path=ENV_PATH)
 
 

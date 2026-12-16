@@ -34,15 +34,9 @@ class Settings(BaseSettings):
         default=1536,
         validation_alias=AliasChoices("RAG_EMBEDDING_DIMENSION", "RAG_EMBEDDING_DIM"),
     )
-    embedding_batch_size: int = Field(
-        default=64, validation_alias="RAG_EMBEDDING_BATCH_SIZE"
-    )
-    embedding_base_url: str | None = Field(
-        default=None, validation_alias="RAG_EMBEDDING_BASE_URL"
-    )
-    embedding_api_key: str | None = Field(
-        default=None, validation_alias="RAG_EMBEDDING_API_KEY"
-    )
+    embedding_batch_size: int = Field(default=64, validation_alias="RAG_EMBEDDING_BATCH_SIZE")
+    embedding_base_url: str | None = Field(default=None, validation_alias="RAG_EMBEDDING_BASE_URL")
+    embedding_api_key: str | None = Field(default=None, validation_alias="RAG_EMBEDDING_API_KEY")
     judge_model: str = Field(default="gpt-4o-mini", validation_alias="RAG_JUDGE_MODEL")
 
     # Almacenamiento
@@ -69,17 +63,13 @@ class Settings(BaseSettings):
     cache_enabled: bool = Field(default=True, validation_alias="RAG_CACHE_ENABLED")
     cache_ttl_seconds: int = Field(default=300, validation_alias="RAG_CACHE_TTL_SECONDS")
     min_score: float = Field(default=0.0, validation_alias="RAG_MIN_SCORE")
-    max_context_tokens: int = Field(
-        default=3000, validation_alias="RAG_MAX_CONTEXT_TOKENS"
-    )
+    max_context_tokens: int = Field(default=3000, validation_alias="RAG_MAX_CONTEXT_TOKENS")
 
     # Reranking opcional
     rerank_enabled: bool = Field(default=False, validation_alias="RAG_RERANK_ENABLED")
     rerank_model: str = Field(default="gpt-4o-mini", validation_alias="RAG_RERANK_MODEL")
     rerank_top_k: int = Field(default=10, validation_alias="RAG_RERANK_TOP_K")
-    rerank_threshold: float = Field(
-        default=0.5, validation_alias="RAG_RERANK_THRESHOLD"
-    )
+    rerank_threshold: float = Field(default=0.5, validation_alias="RAG_RERANK_THRESHOLD")
 
     # Capacidades opcionales
     allow_web: bool = Field(default=False, validation_alias="RAG_ALLOW_WEB")
@@ -98,47 +88,33 @@ class Settings(BaseSettings):
     )
     scraping_timeout_seconds: float = Field(
         default=30.0,
-        validation_alias=AliasChoices(
-            "RAG_SCRAPING_TIMEOUT", "RAG_SCRAPING_TIMEOUT_SECONDS"
-        ),
+        validation_alias=AliasChoices("RAG_SCRAPING_TIMEOUT", "RAG_SCRAPING_TIMEOUT_SECONDS"),
     )
     scraping_user_agent: str = Field(
         default="mcp-rag-tool/1.0", validation_alias="RAG_SCRAPING_USER_AGENT"
     )
     agentic_enabled: bool = Field(default=False, validation_alias="RAG_AGENTIC_ENABLED")
-    agentic_max_steps: int = Field(default=2, validation_alias="RAG_AGENTIC_MAX_STEPS")
+    agentic_max_steps: int = Field(default=3, validation_alias="RAG_AGENTIC_MAX_STEPS")
     agentic_hitl: bool = Field(default=False, validation_alias="RAG_AGENTIC_HITL")
     session_enabled: bool = Field(default=False, validation_alias="RAG_SESSION_ENABLED")
-    session_max_turns: int = Field(
-        default=50, validation_alias="RAG_SESSION_MAX_TURNS"
-    )
+    session_max_turns: int = Field(default=50, validation_alias="RAG_SESSION_MAX_TURNS")
 
     # Resiliencia y observabilidad
     request_timeout_seconds: float = Field(
         default=30.0, validation_alias="RAG_REQUEST_TIMEOUT_SECONDS"
     )
     llm_max_retries: int = Field(default=3, validation_alias="RAG_LLM_MAX_RETRIES")
-    retry_backoff_seconds: float = Field(
-        default=0.5, validation_alias="RAG_RETRY_BACKOFF_SECONDS"
-    )
-    llm_timeout_seconds: float = Field(
-        default=120.0, validation_alias="RAG_LLM_TIMEOUT_SECONDS"
-    )
+    retry_backoff_seconds: float = Field(default=0.5, validation_alias="RAG_RETRY_BACKOFF_SECONDS")
+    llm_timeout_seconds: float = Field(default=120.0, validation_alias="RAG_LLM_TIMEOUT_SECONDS")
     embedding_timeout_seconds: float = Field(
         default=60.0, validation_alias="RAG_EMBEDDING_TIMEOUT_SECONDS"
     )
-    log_format: Literal["json", "text"] = Field(
-        default="json", validation_alias="RAG_LOG_FORMAT"
-    )
+    log_format: Literal["json", "text"] = Field(default="json", validation_alias="RAG_LOG_FORMAT")
     log_level: str = Field(default="INFO", validation_alias="RAG_LOG_LEVEL")
     log_async: bool = Field(default=False, validation_alias="RAG_LOG_ASYNC")
     log_file: str | None = Field(default=None, validation_alias="RAG_LOG_FILE")
-    log_max_bytes: int = Field(
-        default=10 * 1024 * 1024, validation_alias="RAG_LOG_MAX_BYTES"
-    )
-    log_backup_count: int = Field(
-        default=5, validation_alias="RAG_LOG_BACKUP_COUNT"
-    )
+    log_max_bytes: int = Field(default=10 * 1024 * 1024, validation_alias="RAG_LOG_MAX_BYTES")
+    log_backup_count: int = Field(default=5, validation_alias="RAG_LOG_BACKUP_COUNT")
     metrics_enabled: bool = Field(default=True, validation_alias="RAG_METRICS_ENABLED")
 
     # Transporte del servidor MCP
@@ -147,9 +123,7 @@ class Settings(BaseSettings):
     )
 
     # API key para protección de endpoints (opcional)
-    api_key: str | None = Field(
-        default=None, validation_alias="RAG_API_KEY"
-    )
+    api_key: str | None = Field(default=None, validation_alias="RAG_API_KEY")
 
 
 @lru_cache(maxsize=1)
@@ -160,6 +134,7 @@ def get_settings() -> Settings:
 # ── Accesos por subsistema (seams) ──────────────────────────────
 # Cada uno devuelve la misma instancia cached, pero el contrato usado
 # es más estrecho, lo que reduce el fan-out directo de get_settings().
+
 
 def retrieval_cfg() -> Settings:
     """Configuración con solo ajustes de recuperación (cache, chunk, score)."""

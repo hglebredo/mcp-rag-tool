@@ -62,9 +62,7 @@ def test_retrieval_cache_expires_entry(monkeypatch, settings_env):
     result = cache.get("k")
     assert result is None
 
-    deletes = [
-        s for s in session.statements if "cache" in str(s) and "DELETE" in str(s)
-    ]
+    deletes = [s for s in session.statements if "cache" in str(s) and "DELETE" in str(s)]
     assert len(deletes) == 1
 
 
@@ -88,9 +86,7 @@ def test_retrieval_cache_delete_returns_rows_removed(monkeypatch):
     removed = cache.delete("k")
 
     assert removed == 1
-    deletes = [
-        s for s in session.statements if "cache" in str(s) and "DELETE" in str(s)
-    ]
+    deletes = [s for s in session.statements if "cache" in str(s) and "DELETE" in str(s)]
     assert len(deletes) == 1
 
 

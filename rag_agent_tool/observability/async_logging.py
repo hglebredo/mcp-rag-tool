@@ -35,7 +35,6 @@ import sys
 import threading
 from contextvars import ContextVar
 from logging.handlers import QueueHandler, QueueListener
-from typing import Any
 
 from rag_agent_tool.observability.context import (
     JsonFormatter,
@@ -117,7 +116,7 @@ class AsyncLogManager:
         max_bytes: int = 10 * 1024 * 1024,
         backup_count: int = 5,
         json_format: bool = True,
-        console_stream = sys.stderr,
+        console_stream=sys.stderr,
     ) -> None:
         """Arranca el listener asíncrono y adjunta el QueueHandler al root logger.
 
@@ -141,7 +140,9 @@ class AsyncLogManager:
             self._started = True
 
             formatter: logging.Formatter = (
-                JsonFormatter() if json_format else TextFormatter(
+                JsonFormatter()
+                if json_format
+                else TextFormatter(
                     "%(asctime)s %(levelname)-7s [%(name)s] "
                     "rid=%(request_id)s op=%(operation)s "
                     "cmp=%(component)s usr=%(user)s ip=%(ip)s %(message)s"
@@ -218,7 +219,7 @@ def setup_async_logging(
     max_bytes: int = 10 * 1024 * 1024,
     backup_count: int = 5,
     json_format: bool = True,
-    console_stream = sys.stderr,
+    console_stream=sys.stderr,
 ) -> None:
     """Configura el logging asíncrono del proyecto.
 

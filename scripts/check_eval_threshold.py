@@ -10,7 +10,8 @@ La evaluación y el resumen se reusan de ``scripts.evaluate_rag``
 Uso::
 
     python scripts/check_eval_threshold.py --dataset data/eval_dataset.jsonl
-    python scripts/check_eval_threshold.py --dataset data/eval_dataset.jsonl --min-faithfulness 0.8 --min-precision 0.6
+    python scripts/check_eval_threshold.py --dataset data/eval_dataset.jsonl \
+        --min-faithfulness 0.8 --min-precision 0.6
     python scripts/check_eval_threshold.py --dataset data/eval_dataset.jsonl --store
 """
 
@@ -26,9 +27,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(
-        description="Valida métricas RAG contra umbrales (para CI)."
-    )
+    parser = argparse.ArgumentParser(description="Valida métricas RAG contra umbrales (para CI).")
     parser.add_argument("--dataset", required=True, help="Archivo JSONL de evaluación")
     parser.add_argument(
         "--min-faithfulness",
@@ -42,9 +41,17 @@ def main() -> int:
         default=0.5,
         help="Umbral mínimo de Context Precision medio (default: 0.5).",
     )
-    parser.add_argument("--top-k", type=int, default=None, help="Chunks por consulta (default: RAG_DEFAULT_TOP_K).")
-    parser.add_argument("--agentic", action="store_true", help="Usar el bucle agéntico para generar respuestas.")
-    parser.add_argument("--store", action="store_true", help="Guardar resultados en PostgreSQL (tabla rag_eval_runs).")
+    parser.add_argument(
+        "--top-k", type=int, default=None, help="Chunks por consulta (default: RAG_DEFAULT_TOP_K)."
+    )
+    parser.add_argument(
+        "--agentic", action="store_true", help="Usar el bucle agéntico para generar respuestas."
+    )
+    parser.add_argument(
+        "--store",
+        action="store_true",
+        help="Guardar resultados en PostgreSQL (tabla rag_eval_runs).",
+    )
     args = parser.parse_args()
 
     from scripts.evaluate_rag import load_dataset, run_items

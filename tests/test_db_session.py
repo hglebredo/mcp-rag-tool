@@ -50,9 +50,7 @@ def test_session_set_upserts_state(monkeypatch):
     assert "INSERT INTO sessions" in sql
     assert "ON CONFLICT (session_id) DO UPDATE" in sql
     assert compiled.params["session_id"] == "s1"
-    assert compiled.params["state"] == {
-        "turns": [{"role": "user", "content": "hola"}]
-    }
+    assert compiled.params["state"] == {"turns": [{"role": "user", "content": "hola"}]}
 
 
 def test_session_get_returns_turns(monkeypatch):
@@ -60,17 +58,13 @@ def test_session_get_returns_turns(monkeypatch):
         def __init__(self):
             self.state = {"turns": [{"role": "user", "content": "hola"}]}
 
-    install_fake_session(
-        monkeypatch, FakeSession(scalar=Row(), has_scalar=True), db_session
-    )
+    install_fake_session(monkeypatch, FakeSession(scalar=Row(), has_scalar=True), db_session)
 
     assert db_session.session_get("s1") == [{"role": "user", "content": "hola"}]
 
 
 def test_session_get_returns_none_when_missing(monkeypatch):
-    install_fake_session(
-        monkeypatch, FakeSession(scalar=None, has_scalar=True), db_session
-    )
+    install_fake_session(monkeypatch, FakeSession(scalar=None, has_scalar=True), db_session)
 
     assert db_session.session_get("missing") is None
 

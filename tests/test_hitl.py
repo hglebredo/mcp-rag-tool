@@ -105,9 +105,7 @@ def test_resume_approve_with_dict_decision():
 
 def test_resume_reject_returns_no_answer():
     result = pause()
-    final = resume_agentic(
-        result["pending"], HumanDecision(approved=False, note="no")
-    )
+    final = resume_agentic(result["pending"], HumanDecision(approved=False, note="no"))
     assert final["answer"] is None
     assert final["rejected"] is True
     assert final["approved"] is False
@@ -169,9 +167,7 @@ def test_resume_persists_turns_when_session_enabled(monkeypatch, settings_env):
     saved: dict = {}
     monkeypatch.setattr(
         "rag_agent_tool.agent.agentic._session_set",
-        lambda session_id, turns: saved.update(
-            session_id=session_id, turns=turns
-        ),
+        lambda session_id, turns: saved.update(session_id=session_id, turns=turns),
     )
 
     resume_agentic(result["pending"], HumanDecision(approved=True), answer_fn=fake_answer)
@@ -218,16 +214,16 @@ def test_api_answer_with_hitl(monkeypatch):
 
     captured: dict = {}
 
-    def fake_agentic(question, *, top_k=None, source=None, history=None, session_id=None, hitl=None):
+    def fake_agentic(
+        question, *, top_k=None, source=None, history=None, session_id=None, hitl=None
+    ):
         captured["hitl"] = hitl
         return {"pending_approval": True, "answer": None, "question": question}
 
     monkeypatch.setattr("api.app.rag_answer_agentic", fake_agentic)
 
     with TestClient(app) as client:
-        response = client.post(
-            "/answer", json={"question": "q", "agentic": True, "hitl": True}
-        )
+        response = client.post("/answer", json={"question": "q", "agentic": True, "hitl": True})
     assert response.status_code == 200
     assert captured["hitl"] is True
     assert response.json()["pending_approval"] is True
@@ -245,9 +241,7 @@ def test_api_answer_resume(monkeypatch):
         captured["decision"] = decision
         return {"answer": decision.edited_answer or "ok", "approved": decision.approved}
 
-    monkeypatch.setattr(
-        "rag_agent_tool.agent.agentic.resume_agentic", fake_resume
-    )
+    monkeypatch.setattr("rag_agent_tool.agent.agentic.resume_agentic", fake_resume)
 
     with TestClient(app) as client:
         response = client.post(
