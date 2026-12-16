@@ -152,18 +152,13 @@ def test_ingest_text_is_idempotent_and_invalidates_cache(monkeypatch):
     before = len(session.added)
     second = ingest_text("Texto de prueba. " * 200, "doc.txt", format="txt")
     assert len(session.added) - before == second["chunks"]
-    chunk_deletes = [
-        sql for sql in session.statements if "DELETE FROM chunks" in str(sql)
-    ]
+    chunk_deletes = [sql for sql in session.statements if "DELETE FROM chunks" in str(sql)]
     assert len(chunk_deletes) == 2
 
     empty = ingest_text("", "doc.txt", format="txt")
     assert empty["status"] == "empty"
     assert empty["chunks"] == 0
-    assert (
-        len([sql for sql in session.statements if "DELETE FROM chunks" in str(sql)])
-        == 3
-    )
+    assert len([sql for sql in session.statements if "DELETE FROM chunks" in str(sql)]) == 3
 
 
 def test_ingest_directory_isolates_failures(tmp_path, monkeypatch):
@@ -175,9 +170,7 @@ def test_ingest_directory_isolates_failures(tmp_path, monkeypatch):
             raise RuntimeError("pdf corrupto")
         return {"source": source, "chunks": 2}
 
-    monkeypatch.setattr(
-        "rag_agent_tool.ingestion.ingest.ingest_source", fake_ingest_source
-    )
+    monkeypatch.setattr("rag_agent_tool.ingestion.ingest.ingest_source", fake_ingest_source)
     result = ingest_directory(tmp_path)
     assert result["status"] == "partial"
     assert result["sources"] == 1
@@ -264,9 +257,7 @@ def test_scrape_bfs_limits_domain_and_depth(tmp_path, monkeypatch, settings_env)
     assert len(saved) == 3
 
 
-def test_scrape_does_not_overwrite_pages_between_runs(
-    tmp_path, monkeypatch, settings_env
-):
+def test_scrape_does_not_overwrite_pages_between_runs(tmp_path, monkeypatch, settings_env):
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, html=f"<p>Página {request.url.path}</p>")
 

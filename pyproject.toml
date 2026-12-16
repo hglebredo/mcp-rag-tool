@@ -1,0 +1,25 @@
+[project]
+name = "mcp-rag-tool"
+version = "2.0.0"
+description = "MCP server with RAG capabilities (pgvector + Neo4j GraphRAG)"
+requires-python = ">=3.12"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["."]
+
+[tool.ruff.lint]
+select = ["E", "F", "B", "I", "BLE", "C4", "TRY"]
+ignore = ["B008", "TRY003", "TRY300"]
+fixable = ["ALL"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["config", "db", "rag_agent_tool", "api", "agents"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"

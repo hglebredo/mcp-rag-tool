@@ -80,9 +80,7 @@ def test_converse_with_agentic_disabled_uses_generator(monkeypatch, settings_env
     settings_env(RAG_AGENTIC_ENABLED="false")
 
     fake = FakeGenerator()
-    monkeypatch.setattr(
-        "rag_agent_tool.agent.agentic._default_generator", lambda: fake
-    )
+    monkeypatch.setattr("rag_agent_tool.agent.agentic._default_generator", lambda: fake)
 
     result = converse(
         "¿transporte?",
@@ -105,15 +103,11 @@ def test_converse_with_agentic_disabled_uses_generator(monkeypatch, settings_env
 
 def test_converse_persists_turns_when_session_enabled(monkeypatch, settings_env):
     settings_env(RAG_AGENTIC_ENABLED="false", RAG_SESSION_ENABLED="true")
-    monkeypatch.setattr(
-        "rag_agent_tool.agent.agentic._default_generator", lambda: FakeGenerator()
-    )
+    monkeypatch.setattr("rag_agent_tool.agent.agentic._default_generator", lambda: FakeGenerator())
     saved: dict = {}
     monkeypatch.setattr(
         "rag_agent_tool.agent.agentic._session_set",
-        lambda session_id, turns: saved.update(
-            session_id=session_id, turns=turns
-        ),
+        lambda session_id, turns: saved.update(session_id=session_id, turns=turns),
     )
 
     converse("¿transporte?", session_id="s1", history=[{"role": "user", "content": "antes"}])
@@ -127,9 +121,7 @@ def test_converse_persists_turns_when_session_enabled(monkeypatch, settings_env)
 
 
 def test_converse_does_not_persist_without_session_enabled(monkeypatch):
-    monkeypatch.setattr(
-        "rag_agent_tool.agent.agentic._default_generator", lambda: FakeGenerator()
-    )
+    monkeypatch.setattr("rag_agent_tool.agent.agentic._default_generator", lambda: FakeGenerator())
     calls: list[tuple] = []
     monkeypatch.setattr(
         "rag_agent_tool.agent.agentic._session_set",
@@ -143,9 +135,7 @@ def test_converse_does_not_persist_without_session_enabled(monkeypatch):
 
 def test_converse_survives_session_persist_failure(monkeypatch, settings_env):
     settings_env(RAG_AGENTIC_ENABLED="false", RAG_SESSION_ENABLED="true")
-    monkeypatch.setattr(
-        "rag_agent_tool.agent.agentic._default_generator", lambda: FakeGenerator()
-    )
+    monkeypatch.setattr("rag_agent_tool.agent.agentic._default_generator", lambda: FakeGenerator())
 
     def boom(session_id, turns):
         raise RuntimeError("BD caída")
@@ -163,9 +153,7 @@ def test_persist_session_trims_to_max_turns(monkeypatch, settings_env):
         RAG_SESSION_ENABLED="true",
         RAG_SESSION_MAX_TURNS="2",
     )
-    monkeypatch.setattr(
-        "rag_agent_tool.agent.agentic._default_generator", lambda: FakeGenerator()
-    )
+    monkeypatch.setattr("rag_agent_tool.agent.agentic._default_generator", lambda: FakeGenerator())
     saved: dict = {}
     monkeypatch.setattr(
         "rag_agent_tool.agent.agentic._session_set",
@@ -211,16 +199,12 @@ def test_rag_answer_agentic_stops_on_sufficient_answer():
     assert result["answer"] == "El transporte es stdio."
 
 
-def test_rag_answer_agentic_persists_turns_when_session_enabled(
-    monkeypatch, settings_env
-):
+def test_rag_answer_agentic_persists_turns_when_session_enabled(monkeypatch, settings_env):
     settings_env(RAG_SESSION_ENABLED="true")
     saved: dict = {}
     monkeypatch.setattr(
         "rag_agent_tool.agent.agentic._session_set",
-        lambda session_id, turns: saved.update(
-            session_id=session_id, turns=turns
-        ),
+        lambda session_id, turns: saved.update(session_id=session_id, turns=turns),
     )
 
     def fake_retrieve(query, *, top_k=None, source=None):
@@ -311,7 +295,8 @@ def test_degrade_returns_message_when_loop_exhausted(monkeypatch):
         }
 
     monkeypatch.setattr(
-        "rag_agent_tool.agent.agentic._default_generator", lambda: type("G", (), {"answer": fake_answer})()
+        "rag_agent_tool.agent.agentic._default_generator",
+        lambda: type("G", (), {"answer": fake_answer})(),
     )
     # Nunca converge: el judge marca siempre como insuficiente.
     result = rag_answer_agentic(
@@ -327,7 +312,10 @@ def test_degrade_returns_message_when_loop_exhausted(monkeypatch):
         max_steps=1,
     )
     assert result["agentic"]["degraded"] is True
-    assert result["agentic"]["message"] == "No encontré información suficiente en las fuentes para responder."
+    assert (
+        result["agentic"]["message"]
+        == "No encontré información suficiente en las fuentes para responder."
+    )
     assert result["answer"] == "No encontré información suficiente en las fuentes para responder."
 
 
@@ -419,9 +407,7 @@ def test_api_answer_endpoint_with_agentic(monkeypatch):
     monkeypatch.setattr("api.app.rag_answer_agentic", fake_agentic)
 
     with TestClient(app) as client:
-        response = client.post(
-            "/answer", json={"question": "q", "top_k": 2, "agentic": True}
-        )
+        response = client.post("/answer", json={"question": "q", "top_k": 2, "agentic": True})
     assert response.status_code == 200
     assert calls["question"] == "q"
     assert calls["top_k"] == 2

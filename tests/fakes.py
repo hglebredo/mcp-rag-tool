@@ -67,7 +67,7 @@ def _find_source_comparison(node: Any) -> Any:
                 found = _find_source_comparison(child)
                 if found is not None:
                     return found
-    except Exception:
+    except (AttributeError, TypeError):
         pass
     return None
 
@@ -78,7 +78,7 @@ def _extract_source_filter(stmt: Any) -> Any:
         if wc is None:
             return None
         return _find_source_comparison(wc)
-    except Exception:
+    except (AttributeError, TypeError):
         return None
 
 
@@ -87,7 +87,7 @@ def _extract_limit(stmt: Any) -> int | None:
         lim = getattr(stmt, "_limit", None)
         if lim is not None:
             return int(lim)
-    except Exception:
+    except (AttributeError, TypeError):
         pass
     return None
 
@@ -153,7 +153,7 @@ class FakeSession:
         if not self.added:
             return
         obj = self.added[-1]
-        if hasattr(obj, "id") and getattr(obj, "id") is None:
+        if hasattr(obj, "id") and obj.id is None:
             obj.id = self._next_id
             self._next_id += 1
 
@@ -173,10 +173,7 @@ class FakeSession:
         if limit is not None:
             rows = rows[:limit]
         return FakeResult(
-            [
-                (chunk, self.distance_by_chunk.get(getattr(chunk, "id", None), 0.2))
-                for chunk in rows
-            ]
+            [(chunk, self.distance_by_chunk.get(getattr(chunk, "id", None), 0.2)) for chunk in rows]
         )
 
     # Modo caché -------------------------------------------------------------
@@ -184,7 +181,7 @@ class FakeSession:
     def _params(statement: Any) -> dict[str, Any]:
         try:
             return statement.compile().params
-        except Exception:
+        except (AttributeError, TypeError):
             return {}
 
     @classmethod
@@ -236,16 +233,12 @@ def fake_scope(session: Any, *args: Any, **kwargs: Any) -> Iterator[Any]:
 
 def install_fake_session(monkeypatch: Any, session: Any, module: Any) -> Any:
     """Sustituye ``session_scope``/``init_db`` de ``module`` por dobles en memoria."""
-    monkeypatch.setattr(
-        module, "session_scope", lambda *a, **k: fake_scope(session, *a, **k)
-    )
+    monkeypatch.setattr(module, "session_scope", lambda *a, **k: fake_scope(session, *a, **k))
     monkeypatch.setattr(module, "init_db", lambda *a, **k: None)
     return session
 
 
-def install_fake_sessionmaker(
-    monkeypatch: Any, session: Any, module: Any, *noop_names: str
-) -> Any:
+def install_fake_sessionmaker(monkeypatch: Any, session: Any, module: Any, *noop_names: str) -> Any:
     """Sustituye el ``get_sessionmaker`` y las DDL de ``module`` por dobles."""
     for name in noop_names:
         monkeypatch.setattr(module, name, lambda *a, **k: None)
@@ -273,9 +266,7 @@ class FakeChat:
             if not self._responses:
                 raise AssertionError("FakeChat: sin respuestas pre-scripteadas")
             return self._responses.pop(0)
-        verdicts = ",".join(
-            '{"id": %d, "verdict": %d}' % (i + 1, self._verdict) for i in range(3)
-        )
+        verdicts = ",".join('{"id": %d, "verdict": %d}' % (i + 1, self._verdict) for i in range(3))
         return '{"verdicts": [' + verdicts + "]}"
 
 

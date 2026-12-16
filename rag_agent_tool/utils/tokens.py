@@ -15,7 +15,7 @@ try:
     def count_tokens(text: str) -> int:
         return len(_ENC.encode(text))
 
-except Exception:  # pragma: no cover - fallback si no hay tiktoken
+except ImportError:  # pragma: no cover - fallback si no hay tiktoken
 
     def count_tokens(text: str) -> int:
         # Estimación conservadora: en español/multilingüe un token rinde ~3 chars

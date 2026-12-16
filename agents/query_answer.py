@@ -8,8 +8,10 @@ Or import:
 """
 
 import sys
+
 import requests
-from ._auth import authorized_headers, get_api_key
+
+from ._auth import authorized_headers
 
 
 def answer_question(question: str, top_k: int | None = None, source: str | None = None) -> dict:
@@ -69,16 +71,18 @@ def main():
         if sources:
             print(f"\n📄 Fuentes ({len(sources)}):")
             for i, s in enumerate(sources[:3], 1):  # show first 3
-                print(f"   {i}. {s.get('source', 'desconocido')}: score={s.get('score', 'N/A'):.2f}")
+                src = s.get("source", "desconocido")
+                score = s.get("score", "N/A")
+                print(f"   {i}. {src}: score={score:.2f}")
 
         metrics = result.get("metrics", {})
         if metrics:
-            print(f"\n📊 Métricas principales:")
+            print("\n📊 Métricas principales:")
             for k, v in metrics.items():
                 if k in ("cost_usd", "tokens", "latency_ms"):
                     print(f"   {k}: {v}")
 
-    except Exception as e:
+    except requests.RequestException as e:
         print(f"❌ Error al obtener respuesta: {e}")
         print("   Asegúrate de que el servidor esté corriendo y la clave API sea válida.")
         sys.exit(1)

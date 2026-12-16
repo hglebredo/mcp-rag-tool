@@ -10,9 +10,8 @@ from sqlalchemy import delete
 
 from db.models import CacheEntry
 from rag_agent_tool.retrieval import retrieve as retrieval_mod
-from rag_agent_tool.retrieval.retrieve import retrieve, semantic_search
 from rag_agent_tool.retrieval.rerank import rerank
-from tests.conftest import settings_env
+from rag_agent_tool.retrieval.retrieve import retrieve, semantic_search
 from tests.fakes import FakeSession, install_fake_session
 
 
@@ -34,9 +33,7 @@ def _patch(monkeypatch, session, embeddings=None):
     monkeypatch.setattr(retrieval_mod, "cache_get", lambda key: None)
     monkeypatch.setattr(retrieval_mod, "cache_set", lambda *a, **k: None)
     install_fake_session(monkeypatch, session, retrieval_mod)
-    monkeypatch.setattr(
-        retrieval_mod, "embed_texts", lambda texts: embeddings * len(texts)
-    )
+    monkeypatch.setattr(retrieval_mod, "embed_texts", lambda texts: embeddings * len(texts))
     session.execute(delete(CacheEntry))
 
 
@@ -97,9 +94,7 @@ def test_retrieve_uses_cache_hit(monkeypatch, settings_env):
     result = retrieve("consulta")
     assert result == cached
     # No debería haber consultado a la tabla de chunks por caché hit.
-    chunk_selects = [
-        s for s in session.statements if "chunks" in str(s) and "SELECT" in str(s)
-    ]
+    chunk_selects = [s for s in session.statements if "chunks" in str(s) and "SELECT" in str(s)]
     assert chunk_selects == []
 
 
@@ -144,9 +139,7 @@ def test_semantic_search_reformulates_when_no_results(monkeypatch):
     def fake_chat(messages):
         return reformulated[0]
 
-    monkeypatch.setattr(
-        "rag_agent_tool.retrieval.retrieve.chat_completion", fake_chat
-    )
+    monkeypatch.setattr("rag_agent_tool.retrieval.retrieve.chat_completion", fake_chat)
     # Segundo embed para la consulta reformulada
     calls = {"n": 0}
 
@@ -154,9 +147,7 @@ def test_semantic_search_reformulates_when_no_results(monkeypatch):
         calls["n"] += 1
         return [[0.1, 0.0]] * len(texts)
 
-    monkeypatch.setattr(
-        "rag_agent_tool.retrieval.retrieve.embed_texts", fake_embed
-    )
+    monkeypatch.setattr("rag_agent_tool.retrieval.retrieve.embed_texts", fake_embed)
     out = semantic_search("consulta")
     assert out["reformulated"] == "consulta reescrita"
     assert calls["n"] == 2  # consulta original + reformulada

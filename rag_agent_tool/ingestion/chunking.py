@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 
-
 _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
 
 

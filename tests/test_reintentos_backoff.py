@@ -29,21 +29,15 @@ def test_transient_transport_error_is_retried(monkeypatch):
             self.calls += 1
             if self.calls == 1:
                 raise RuntimeError("rate limit exceeded")
-            return SimpleNamespace(
-                choices=[SimpleNamespace(message=SimpleNamespace(content="ok"))]
-            )
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="ok"))])
 
     flaky = FlakyCompletions()
     fake_client = SimpleNamespace(
         chat=SimpleNamespace(completions=SimpleNamespace(create=flaky.create))
     )
-    monkeypatch.setattr(
-        "rag_agent_tool.utils.llm.get_llm_client", lambda **kwargs: fake_client
-    )
+    monkeypatch.setattr("rag_agent_tool.utils.llm.get_llm_client", lambda **kwargs: fake_client)
     sleeps: list[float] = []
-    monkeypatch.setattr(
-        "rag_agent_tool.utils.retry.time.sleep", lambda s: sleeps.append(s)
-    )
+    monkeypatch.setattr("rag_agent_tool.utils.retry.time.sleep", lambda s: sleeps.append(s))
 
     text = chat_completion([{"role": "user", "content": "q"}])
     assert text == "ok"

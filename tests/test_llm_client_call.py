@@ -34,9 +34,7 @@ def _fake_client(monkeypatch, responses: list[str] | None = None, fail=None):
             )
 
     fake_client = SimpleNamespace(chat=SimpleNamespace(completions=FakeCompletions()))
-    monkeypatch.setattr(
-        "rag_agent_tool.utils.llm.get_llm_client", lambda **kwargs: fake_client
-    )
+    monkeypatch.setattr("rag_agent_tool.utils.llm.get_llm_client", lambda **kwargs: fake_client)
     return calls, fake_client
 
 
@@ -83,9 +81,7 @@ def test_llm_client_call_breaks_when_open(monkeypatch):
             raise OpenAIError("rate limit exceeded")
 
     fake_client = SimpleNamespace(chat=SimpleNamespace(completions=AlwaysFails()))
-    monkeypatch.setattr(
-        "rag_agent_tool.utils.llm.get_llm_client", lambda **kwargs: fake_client
-    )
+    monkeypatch.setattr("rag_agent_tool.utils.llm.get_llm_client", lambda **kwargs: fake_client)
 
     client = LLMClient(component="test", failure_threshold=1, recovery_timeout=60.0)
 
@@ -117,9 +113,7 @@ def test_llm_client_call_wraps_unexpected_errors(monkeypatch):
             raise RuntimeError("conexión caída por DNS")
 
     fake_client = SimpleNamespace(chat=SimpleNamespace(completions=Boom()))
-    monkeypatch.setattr(
-        "rag_agent_tool.utils.llm.get_llm_client", lambda **kwargs: fake_client
-    )
+    monkeypatch.setattr("rag_agent_tool.utils.llm.get_llm_client", lambda **kwargs: fake_client)
 
     with pytest.raises(OpenAIError, match="Error inesperado del proveedor LLM"):
         client.call([{"role": "user", "content": "x"}])
@@ -136,9 +130,7 @@ def test_llm_client_call_propagates_openai_error(monkeypatch):
             raise OpenAIError("modelo no encontrado")
 
     fake_client = SimpleNamespace(chat=SimpleNamespace(completions=OpenAIBoom()))
-    monkeypatch.setattr(
-        "rag_agent_tool.utils.llm.get_llm_client", lambda **kwargs: fake_client
-    )
+    monkeypatch.setattr("rag_agent_tool.utils.llm.get_llm_client", lambda **kwargs: fake_client)
 
     with pytest.raises(OpenAIError, match="modelo no encontrado"):
         client.call([{"role": "user", "content": "x"}])

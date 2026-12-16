@@ -53,13 +53,9 @@ def ingest_text(
 
     init_db()
     with session_scope() as session:
-        session.execute(
-            delete(Chunk).where(Chunk.collection == coll, Chunk.source == source)
-        )
+        session.execute(delete(Chunk).where(Chunk.collection == coll, Chunk.source == source))
         invalidate_all(session=session)
-        for index, (content, embedding) in enumerate(
-            zip(chunks, embeddings, strict=True)
-        ):
+        for index, (content, embedding) in enumerate(zip(chunks, embeddings, strict=True)):
             session.add(
                 Chunk(
                     collection=coll,
@@ -150,9 +146,7 @@ def ingest_directory(
                 "ingest.source_failed",
                 extra={"source": str(path), "error": f"{type(exc).__name__}: {exc}"},
             )
-            errors.append(
-                {"source": str(path), "error": f"{type(exc).__name__}: {exc}"}
-            )
+            errors.append({"source": str(path), "error": f"{type(exc).__name__}: {exc}"})
 
     if not files:
         status = "empty"
@@ -187,10 +181,7 @@ def reingest(
     with session_scope() as session:
         sources = [
             row[0]
-            for row in session.query(Chunk.source)
-            .filter(Chunk.collection == coll)
-            .distinct()
-            .all()
+            for row in session.query(Chunk.source).filter(Chunk.collection == coll).distinct().all()
         ]
 
     if not sources:
@@ -219,9 +210,7 @@ def reingest(
                     "error": f"{type(exc).__name__}: {exc}",
                 },
             )
-            errors.append(
-                {"source": stored_source, "error": f"{type(exc).__name__}: {exc}"}
-            )
+            errors.append({"source": stored_source, "error": f"{type(exc).__name__}: {exc}"})
 
     return {
         "collection": coll,

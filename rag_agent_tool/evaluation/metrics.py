@@ -63,7 +63,8 @@ Answer: {answer}
 Retrieved contexts:
 {contexts}
 
-For each context, decide whether it is relevant to the question (regardless of whether the answer used it).
+For each context, decide whether it is relevant to the question
+(regardless of whether the answer used it).
 Return ONLY a JSON object with this exact shape:
 {{"verdicts": [{{"id": 1, "verdict": 0, "reason": "..."}}]}}
 
@@ -79,7 +80,8 @@ Decide whether the answer fully and completely addresses the question.
 Return ONLY a JSON object with this exact shape:
 {{"relevant": true, "reason": "..."}}
 
-Use true when the answer fully addresses the question and false when it is incomplete or off-topic."""
+Use true when the answer fully addresses the question and false when it is
+incomplete or off-topic."""
 
 HALLUCINATION_PROMPT = """You are detecting hallucinations in a RAG system.
 
@@ -143,18 +145,14 @@ def context_precision_at_k(
         return {"score": 0.0, "verdicts": []}
 
     numbered = "\n\n".join(f"[{i}] {text}" for i, text in enumerate(texts, 1))
-    prompt = CONTEXT_PRECISION_PROMPT.format(
-        question=question, answer=answer, contexts=numbered
-    )
+    prompt = CONTEXT_PRECISION_PROMPT.format(question=question, answer=answer, contexts=numbered)
     payload = chat_json(prompt, chat=chat, component="judge")
     verdicts = _verdicts_by_id(payload, len(texts))
 
     # Context Precision@k = sum(precision@i * verdict_i) / k, donde k es el
     # número total de contextos. Para [1,1,0] con k=3: (1 + 1 + 0)/3 = 2/3.
     denominator = len(texts)
-    numerator = sum(
-        (sum(verdicts[: i + 1]) / (i + 1)) * verdicts[i] for i in range(len(verdicts))
-    )
+    numerator = sum((sum(verdicts[: i + 1]) / (i + 1)) * verdicts[i] for i in range(len(verdicts)))
     return {
         "score": numerator / denominator,
         "verdicts": verdicts,
@@ -184,9 +182,7 @@ def faithfulness(
         return {"score": 1.0, "statements": [], "verdicts": []}
 
     numbered = "\n".join(f"[{i}] {s}" for i, s in enumerate(statements, 1))
-    prompt = FAITHFULNESS_PROMPT.format(
-        context="\n\n".join(texts), statements=numbered
-    )
+    prompt = FAITHFULNESS_PROMPT.format(context="\n\n".join(texts), statements=numbered)
     payload = chat_json(prompt, chat=chat, component="judge")
     verdicts = _verdicts_by_id(payload, len(statements))
 
@@ -278,15 +274,11 @@ def evaluate_answer(
     """Devuelve todas las métricas para una pregunta, respuesta y contexto."""
 
     return {
-        "context_precision": context_precision_at_k(
-            question, answer, contexts, chat=chat
-        ),
+        "context_precision": context_precision_at_k(question, answer, contexts, chat=chat),
         "recall": recall_at_k(question, answer, contexts, chat=chat),
         "faithfulness": faithfulness(question, answer, contexts, chat=chat),
         "answer_relevance": answer_relevance(question, answer, chat=chat),
-        "hallucination_count": hallucination_count(
-            question, answer, contexts, chat=chat
-        ),
+        "hallucination_count": hallucination_count(question, answer, contexts, chat=chat),
     }
 
 

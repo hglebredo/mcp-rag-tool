@@ -26,9 +26,6 @@ from time import perf_counter
 logger = logging.getLogger("rag.observability")
 
 
-
-
-
 # Buckets por defecto: cubren desde ms (retrieval) hasta segundos (LLM/ingesta).
 DEFAULT_BUCKETS: tuple[float, ...] = (
     0.005,
@@ -169,8 +166,7 @@ class Histogram(Metric):
                 cumulative += counts[i]
                 le = {**labels, "le": _fmt_num(upper)}
                 yield (
-                    f"{self.name}_bucket{_format_labels(tuple(sorted(le.items())))} "
-                    f"{cumulative}"
+                    f"{self.name}_bucket{_format_labels(tuple(sorted(le.items())))} {cumulative}"
                 )
             cumulative += counts[len(self.buckets)]
             inf = {**labels, "le": "+Inf"}

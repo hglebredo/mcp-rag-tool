@@ -207,11 +207,7 @@ def _database_status(collection: str) -> dict[str, Any]:
         }
 
 
-
-
-def graph_retrieve(
-    query: str, top_k: TopK = None, method: str = "hybrid"
-) -> dict[str, Any]:
+def graph_retrieve(query: str, top_k: TopK = None, method: str = "hybrid") -> dict[str, Any]:
     """Recupera entidades y relaciones del grafo de conocimiento Neo4j.
 
     Args:
@@ -228,9 +224,7 @@ def graph_retrieve(
 
 
 @track_tool("graph_answer")
-def graph_answer(
-    question: str, top_k: TopK = None, method: str = "hybrid"
-) -> dict[str, Any]:
+def graph_answer(question: str, top_k: TopK = None, method: str = "hybrid") -> dict[str, Any]:
     """Responde una pregunta consultando el grafo de conocimiento Neo4j.
 
     Combina VectorRetriever y Text2Cypher con un LLM para generar respuestas

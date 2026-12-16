@@ -133,7 +133,7 @@ Conversación agéntica sobre el grafo de conocimiento Neo4j. Mantiene historial
 |---|---|---|
 | `/tools` | GET | nombre, descripción e `input_schema` de cada tool |
 | `/status` | GET | mismo resultado que `rag_status` |
-| `/health` | GET | healthcheck activo: verifica socket de BD y cliente LLM; 503 si degradado |
+| `/health` | GET | healthcheck activo; devuelve `status: degraded` en el body con HTTP 200 cuando algún subsistema no responde (ver `rag_status`) |
 | `/metrics` | GET | métricas Prometheus (`text/plain; version=0.0.4`); desactivable con `RAG_METRICS_ENABLED=false` |
 | `/sources` | GET | formatos soportados, directorio de fuentes y flags web/scraping |
 | `/cache/stats` | GET | estadísticas de caché (entries, total_hits, enabled, ttl_seconds) |

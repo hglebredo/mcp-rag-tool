@@ -7,10 +7,11 @@ ligero para re-puntuar y filtrar por `RAG_RERANK_THRESHOLD`.
 
 from __future__ import annotations
 
+from openai import OpenAIError
+
 from config.settings import get_settings
 from rag_agent_tool.retrieval.retrieve import retrieve
 from rag_agent_tool.utils.llm import chat_completion
-
 
 _RERANK_PROMPT = (
     "Eres un reranker de fragmentos para búsqueda semántica. "
@@ -31,7 +32,7 @@ def _llm_score(query: str, chunk: str) -> float:
     try:
         text = chat_completion(messages).strip()
         return max(0.0, min(1.0, float(text)))
-    except Exception:
+    except (OpenAIError, ValueError):
         return 0.0
 
 

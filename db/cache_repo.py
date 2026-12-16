@@ -14,8 +14,8 @@ from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from config.settings import get_settings
-from db.models import CacheEntry
 from db.engine import init_db, session_scope
+from db.models import CacheEntry
 
 
 def get(key: str) -> dict | None:
@@ -28,9 +28,7 @@ def get(key: str) -> dict | None:
         return None
     init_db()
     with session_scope() as session:
-        row = session.execute(
-            select(CacheEntry).where(CacheEntry.key == key)
-        ).scalar_one_or_none()
+        row = session.execute(select(CacheEntry).where(CacheEntry.key == key)).scalar_one_or_none()
         if row is None:
             return None
         now = datetime.now(timezone.utc)
@@ -50,15 +48,13 @@ def set(key: str, value: dict) -> None:
         return
     init_db()
     with session_scope() as session:
-        expires_at = datetime.now(timezone.utc) + timedelta(
-            seconds=settings.cache_ttl_seconds
-        )
+        expires_at = datetime.now(timezone.utc) + timedelta(seconds=settings.cache_ttl_seconds)
         stmt = (
             insert(CacheEntry)
             .values(key=key, value=value, hits=0, expires_at=expires_at)
             .on_conflict_do_update(
                 constraint="cache_pkey",
-                set_=dict(value=value, expires_at=expires_at),
+                set_={"value": value, "expires_at": expires_at},
             )
         )
         session.execute(stmt)
@@ -110,9 +106,7 @@ def stats() -> dict[str, Any]:
     init_db()
     with session_scope() as session:
         total = session.execute(select(func.count()).select_from(CacheEntry)).scalar_one()
-        hits = session.execute(
-            select(func.coalesce(func.sum(CacheEntry.hits), 0))
-        ).scalar_one()
+        hits = session.execute(select(func.coalesce(func.sum(CacheEntry.hits), 0))).scalar_one()
     return {"entries": int(total or 0), "total_hits": int(hits or 0)}
 
 

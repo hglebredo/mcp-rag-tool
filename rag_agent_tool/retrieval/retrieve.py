@@ -12,13 +12,13 @@ import hashlib
 from time import perf_counter
 from typing import Any
 
-from sqlalchemy import delete, select, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import select
 
-from config.settings import get_settings, retrieval_cfg
-from db.models import Chunk
+from config.settings import Settings, get_settings
 from db import init_db, session_scope
-from db.cache_repo import get as cache_get, set as cache_set
+from db.cache_repo import get as cache_get
+from db.cache_repo import set as cache_set
+from db.models import Chunk
 from rag_agent_tool.observability import metrics as obs
 from rag_agent_tool.observability.logging import get_logger
 from rag_agent_tool.utils.llm import chat_completion, embed_texts
@@ -150,9 +150,7 @@ def semantic_search(
     reformulated = query
     if not chunks:
         reformulated = _reformulate(query)
-        chunks = retrieve(
-            reformulated, top_k=k, source=source, collection=coll, use_cache=False
-        )
+        chunks = retrieve(reformulated, top_k=k, source=source, collection=coll, use_cache=False)
 
     return {
         "found": len(chunks) > 0,

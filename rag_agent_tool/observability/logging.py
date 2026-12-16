@@ -18,7 +18,6 @@ from rag_agent_tool.observability.context import (
     TextFormatter,
 )
 
-
 _initialized = False
 
 

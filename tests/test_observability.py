@@ -21,7 +21,6 @@ from rag_agent_tool.observability.metrics import (
     track_tool,
 )
 
-
 # ---------------------------------------------------------------------------
 # Métricas (Counter/Histogram/render_metrics/track_tool)
 # ---------------------------------------------------------------------------
@@ -187,8 +186,6 @@ def test_unmatched_paths_do_not_explode_cardinality():
     assert 'path="<unmatched>"' in response.text
     # la ruta cruda solo aparece en logs, no en las etiquetas de la métrica
     series_lines = [
-        line
-        for line in response.text.splitlines()
-        if line.startswith("rag_http_requests_total{")
+        line for line in response.text.splitlines() if line.startswith("rag_http_requests_total{")
     ]
     assert all("ruta-inexistente" not in line for line in series_lines)

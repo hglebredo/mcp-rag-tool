@@ -6,12 +6,9 @@ build_context y caché de respuestas (clave gen:). Sin BD ni LLM reales.
 
 from __future__ import annotations
 
-import pytest
-
 from rag_agent_tool.generation import generation as gen_mod
 from rag_agent_tool.generation.generation import Generator
 from rag_agent_tool.generation.prompt import build_context
-
 
 CHUNKS = [
     {
@@ -27,23 +24,19 @@ CHUNKS = [
         "content": "MCP usa JSON-RPC sobre stdio.",
         "score": 0.8,
         "metadata": {},
-    }
+    },
 ]
 
 
 def test_answer_extracts_cited_sources(monkeypatch):
     monkeypatch.setattr(gen_mod, "retrieve", lambda *a, **k: list(CHUNKS))
-    monkeypatch.setattr(
-        gen_mod, "chat_completion", lambda messages, **kwargs: "Usa stdio [1]."
-    )
+    monkeypatch.setattr(gen_mod, "chat_completion", lambda messages, **kwargs: "Usa stdio [1].")
     gen = Generator()
     monkeypatch.setattr(gen, "_cache_get", lambda key: None)
     monkeypatch.setattr(gen, "_cache_set", lambda key, value: None)
     result = gen.answer("¿transporte?")
     assert result["answer"] == "Usa stdio [1]."
-    assert result["sources"] == [
-        {"index": 1, "source": "manual.pdf", "score": 0.9, "chunk_id": 1}
-    ]
+    assert result["sources"] == [{"index": 1, "source": "manual.pdf", "score": 0.9, "chunk_id": 1}]
     assert result["metadata"]["temperature"] == 0
 
 
@@ -202,9 +195,7 @@ def test_answer_function_still_works(monkeypatch):
     from rag_agent_tool.generation import generation as gen_mod
 
     monkeypatch.setattr(gen_mod, "retrieve", lambda *a, **k: list(CHUNKS))
-    monkeypatch.setattr(
-        gen_mod, "chat_completion", lambda messages, **kwargs: "Usa stdio [1]."
-    )
+    monkeypatch.setattr(gen_mod, "chat_completion", lambda messages, **kwargs: "Usa stdio [1].")
     gen = Generator()
     monkeypatch.setattr(gen, "_cache_get", lambda key: None)
     monkeypatch.setattr(gen, "_cache_set", lambda key, value: None)

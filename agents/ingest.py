@@ -8,10 +8,10 @@ Or import:
 """
 
 import sys
-import os
-from pathlib import Path
+
 import requests
-from ._auth import authorized_headers, get_api_key
+
+from ._auth import authorized_headers
 
 
 def ingest_source(source: str) -> dict:
@@ -52,7 +52,7 @@ def main():
             print(f"   - Fuente: {result['source']}")
         if "chunks" in result:
             print(f"   - Chunks indexados: {result['chunks']}")
-    except Exception as e:
+    except requests.RequestException as e:
         print(f"❌ Error durante la ingestión: {e}")
         sys.exit(1)
 

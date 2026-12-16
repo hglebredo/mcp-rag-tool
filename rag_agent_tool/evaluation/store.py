@@ -11,8 +11,8 @@ from datetime import datetime, timezone
 
 from sqlalchemy import Column, DateTime, Float, Integer, String, Text
 
-from db.models import Base
 from db import get_engine, get_sessionmaker
+from db.models import Base
 
 
 class RagEvalRun(Base):
@@ -81,10 +81,7 @@ def list_recent_runs(limit: int = 10) -> list[dict]:
     session = get_sessionmaker()()
     try:
         rows = (
-            session.query(RagEvalRun)
-            .order_by(RagEvalRun.id.desc())
-            .limit(max(int(limit), 1))
-            .all()
+            session.query(RagEvalRun).order_by(RagEvalRun.id.desc()).limit(max(int(limit), 1)).all()
         )
         return [
             {

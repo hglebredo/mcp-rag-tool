@@ -3,8 +3,6 @@ causa, no por coincidencia de texto."""
 
 from __future__ import annotations
 
-import pytest
-
 from rag_agent_tool.agent.agentic import (
     TransientKind,
     classify_transient,
