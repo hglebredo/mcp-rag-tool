@@ -27,8 +27,14 @@ transporte MCP (`MCP_TRANSPORT`).
 | `RAG_CHUNK_OVERLAP` | `150` | solapamiento |
 | `RAG_DEFAULT_TOP_K` | `5` | top-k por defecto |
 | `RAG_MAX_TOP_K` | `50` | límite de top-k |
+| `RAG_MAX_CONTEXT_TOKENS` | `3000` | presupuesto máximo de tokens de contexto |
+| `RAG_MIN_SCORE` | `0.0` | puntuación mínima de similitud |
 | `RAG_CACHE_ENABLED` | `true` | caché de recuperación |
 | `RAG_CACHE_TTL_SECONDS` | `300` | TTL de caché |
+| `RAG_RERANK_ENABLED` | `false` | activa el reranking con LLM |
+| `RAG_RERANK_MODEL` | `gpt-4o-mini` | modelo de reranking |
+| `RAG_RERANK_TOP_K` | `10` | candidatos considerados para reranking |
+| `RAG_RERANK_THRESHOLD` | `0.5` | puntuación mínima tras el reranking |
 | `RAG_ALLOW_WEB` | `false` | permite cargar URLs |
 | `RAG_ALLOW_SCRAPING` | `false` | permite `rag_scrape` |
 | `RAG_SCRAPING_MAX_DEPTH` | `2` | profundidad BFS (alias: `RAG_SCRAPE_MAX_DEPTH`) |

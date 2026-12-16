@@ -25,11 +25,12 @@ El sistema expone diez herramientas: las siete RAG vectorial (`rag_retrieve`, `r
   `RAG_EMBEDDING_TIMEOUT_SECONDS`.
 - Tests de contrato, MCP, ingesta, evaluación, observabilidad, resiliencia
   y de los casos de uso.
-- Despliegue con Docker multi-capa: `Dockerfile`
-  (`python:3.12-slim`) y `docker-compose.yml` con `pgvector` (5432),
-  `neo4j` (7687/7474), `rag-api` (puerto 8000) y las capas
-  `rag-agent`, `rag-retrieval`, `rag-ingest`, `rag-generation`; los servicios
-  usan `env_file: .env` y `RAG_DATABASE_URL=postgresql+psycopg://rag:rag@pgvector:5432/rag`.
+- Despliegue con Docker: `Dockerfile` (`python:3.12-slim`) y
+  `docker-compose.yml` con `pgvector` (5432), `neo4j` (7687/7474) y
+  `rag-api` (puerto 8000); el servicio `rag-api` ejecuta la API REST y el
+  código MCP desde la imagen única usando `env_file: .env`, con
+  `RAG_DATABASE_URL=postgresql+psycopg://rag:rag@pgvector:5432/rag` y
+  `NEO4J_URI=bolt://neo4j:7687`.
 - Configuración sin valores hardcodeados: toda la configuración
   lee desde `.env` / `.env.example` con prefijo `RAG_*`
   (`env_prefix="RAG_"` en `config/settings.py`).
@@ -65,7 +66,7 @@ rag_agent_tool/
 └── security/          (reservado para auth/rate limit)
 api/app.py             FastAPI
 Dockerfile              imagen única (python:3.12-slim)
-docker-compose.yml      pgvector + neo4j + rag-api, rag-agent, rag-retrieval, rag-ingest, rag-generation
+docker-compose.yml      pgvector + neo4j + rag-api
 tests/                 pytest (sin credenciales)
 ```
 
@@ -75,7 +76,7 @@ tests/                 pytest (sin credenciales)
 python -m venv .venv
 .venv\Scripts\activate          # Windows
 pip install -r requirements.txt
-copy .env.example .env          # ajustar RAG_DATABASE_URL, API key, etc.
+copy .env.example .env          # usar localhost fuera de Docker, ajustar API key, etc.
 ```
 
 PostgreSQL debe tener la extensión `pgvector`; `db.init_db()` crea las tablas
@@ -105,11 +106,11 @@ docker compose up --build
 ```
 
 Servicios del stack: `pgvector` (PostgreSQL + pgvector en el puerto 5432),
-`neo4j` (grafo de conocimiento en los puertos 7687/7474),
-`rag-api` (API REST en el puerto 8000) y las capas `rag-agent`,
-`rag-retrieval`, `rag-ingest` y `rag-generation`, construidas desde el
-`Dockerfile` único (`python:3.12-slim`). Los servicios usan `.env`
-(`env_file`) y `RAG_DATABASE_URL=postgresql+psycopg://rag:rag@pgvector:5432/rag`.
+`neo4j` (grafo de conocimiento en los puertos 7687/7474) y `rag-api`
+(API REST en el puerto 8000), construidos desde el `Dockerfile` único
+(`python:3.12-slim`). El servicio `rag-api` usa `.env` (`env_file`) y Compose
+sobrescribe `RAG_DATABASE_URL=postgresql+psycopg://rag:rag@pgvector:5432/rag`
+y `NEO4J_URI=bolt://neo4j:7687` para apuntar a los servicios de Compose.
 
 Detalle en [`docs/deployment.md`](docs/deployment.md).
 
