@@ -25,7 +25,7 @@ The system exposes ten tools: the seven vector RAG (`rag_retrieve`, `rag_rerank`
   `RAG_EMBEDDING_TIMEOUT_SECONDS`.
 - Contract tests, MCP, ingestion, evaluation, observability, resilience
   and the use cases.
-- Multi-layer deployment: `Dockerfile` (`python:3.12-slim`) and `docker-compose.yml` with `pgvector` (5432), `neo4j` (7687/7474), `rag-api` (port 8000) and the layers `rag-agent`, `rag-retrieval`, `rag-ingest`, `rag-generation`; services use `env_file: .env` and `RAG_DATABASE_URL=postgresql+psycopg://rag:rag@pgvector:5432/rag`.
+- Docker deployment: `Dockerfile` (`python:3.12-slim`) and `docker-compose.yml` with `pgvector` (5432), `neo4j` (7687/7474) and `rag-api` (port 8000); the `rag-api` service runs the REST API and MCP code from the single image using `env_file: .env`, with `RAG_DATABASE_URL=postgresql+psycopg://rag:rag@pgvector:5432/rag` and `NEO4J_URI=bolt://neo4j:7687`.
 - Configuration without hardcoded values: all settings are read from `.env` / `.env.example` with prefix `RAG_*` (`env_prefix="RAG_"` in `config/settings.py`).
 - **API key for endpoint protection**: reads the `RAG_API_KEY` environment variable
   (defined in `.env` or the environment). If defined, REST API endpoints
@@ -58,7 +58,7 @@ rag_agent_tool/
 ├── security/          (reserved for auth/rate limit)
 api/app.py             FastAPI
 Dockerfile              single image (python:3.12-slim)
-docker-compose.yml      pgvector + neo4j + rag-api, rag-agent, rag-retrieval, rag-ingest, rag-generation
+docker-compose.yml      pgvector + neo4j + rag-api
 tests/                 pytest (no credentials)
 ```
 
@@ -68,7 +68,7 @@ tests/                 pytest (no credentials)
 python -m venv .venv
 .venv\Scripts\activate          # Windows
 pip install -r requirements.txt
-copy .env.example .env          # adjust RAG_DATABASE_URL, API key, etc.
+copy .env.example .env          # set localhost hosts outside Docker, adjust API key, etc.
 ```
 
 PostgreSQL must have the `pgvector` extension; `db.init_db()` creates the `chunks`, `cache` and `sessions` tables and the extension if the user has permissions.
@@ -96,7 +96,7 @@ curl http://localhost:8000/tools
 docker compose up --build
 ```
 
-Stack services: `pgvector` (PostgreSQL + pgvector on port 5432), `neo4j` (knowledge graph on ports 7687/7474), `rag-api` (REST API on port 8000) and the layers `rag-agent`, `rag-retrieval`, `rag-ingest` and `rag-generation`, built from the single `Dockerfile` (`python:3.12-slim`). Services use `.env` (`env_file`) and `RAG_DATABASE_URL=postgresql+psycopg://rag:rag@pgvector:5432/rag`.
+Stack services: `pgvector` (PostgreSQL + pgvector on port 5432), `neo4j` (knowledge graph on ports 7687/7474) and `rag-api` (REST API on port 8000), built from the single `Dockerfile` (`python:3.12-slim`). The `rag-api` service uses `.env` (`env_file`) and Compose overrides `RAG_DATABASE_URL=postgresql+psycopg://rag:rag@pgvector:5432/rag` and `NEO4J_URI=bolt://neo4j:7687` to point to the Compose services.
 
 Details in [`docs/deployment.md`](docs/deployment.md).
 

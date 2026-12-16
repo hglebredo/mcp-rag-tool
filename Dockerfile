@@ -3,7 +3,7 @@
 # =====================================================================
 # Etapa 1: builder — instala dependencias en un venv aislado
 # =====================================================================
-FROM python:3.11-slim AS builder
+FROM python:3.12-slim AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -29,7 +29,7 @@ RUN pip install --upgrade pip && pip install -r requirements.txt
 # =====================================================================
 # Etapa 2: runtime — solo el venv + código de la app, usuario no-root
 # =====================================================================
-FROM python:3.11-slim AS runtime
+FROM python:3.12-slim AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -56,7 +56,8 @@ USER appuser
 EXPOSE 8000
 
 # Variables con valores por defecto razonables para contenedor
-ENV RAG_DATABASE_URL=postgresql+psycopg://postgres:postgres@db:5432/rag \
+ENV RAG_DATABASE_URL=postgresql+psycopg://rag:rag@pgvector:5432/rag \
+    NEO4J_URI=bolt://neo4j:7687 \
     RAG_SOURCES_DIR=/app/data/sources \
     RAG_ALLOW_WEB=false \
     RAG_ALLOW_SCRAPING=false \
@@ -64,5 +65,5 @@ ENV RAG_DATABASE_URL=postgresql+psycopg://postgres:postgres@db:5432/rag \
     RAG_LOG_LEVEL=INFO
 
 # Entrypoint: inicia la API REST. Para el servidor MCP por stdio usa
-#   docker compose run --rm app python -m rag_agent_tool.server
+#   docker compose run --rm rag-api python -m rag_agent_tool.server
 CMD ["uvicorn", "api.app:app", "--host", "0.0.0.0", "--port", "8000"]

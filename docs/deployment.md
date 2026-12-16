@@ -1,8 +1,7 @@
 # Despliegue con Docker
 
 El proyecto incluye un `Dockerfile` único (base `python:3.12-slim`) y un
-`docker-compose.yml` que orquesta PostgreSQL/pgvector y las capas por
-comando.
+`docker-compose.yml` que orquesta PostgreSQL/pgvector, Neo4j y la API REST.
 
 **Código:** `docker-compose.yml`, `api/app.py::lifespan`, `db/session.py::init_db`.
 
@@ -14,8 +13,7 @@ comando.
 | `neo4j` | 7687 / 7474 | Grafo de conocimiento (Bolt / Browser) |
 | `rag-api` | 8000 | API REST (FastAPI/uvicorn) |
 
-Servicios: `pgvector`, `neo4j`, `rag-api`, `rag-agent`, `rag-retrieval`,
-`rag-ingest`, `rag-generation`.
+Servicios: `pgvector`, `neo4j` y `rag-api`.
 
 ## Pasos
 
@@ -31,18 +29,19 @@ Servicios: `pgvector`, `neo4j`, `rag-api`, `rag-agent`, `rag-retrieval`,
    docker compose up --build
    ```
 
-3. La ingesta (capa `rag-ingest`) y la consulta:
+3. La ingesta y la consulta:
 
    ```bash
-   docker compose exec rag-ingest python -m rag_agent_tool.ingestion.ingest
+   docker compose exec rag-api python -m rag_agent_tool.ingestion.ingest
    curl http://localhost:8000/tools
    ```
 
 ## Configuración de la base de datos
 
-Los servicios usan `.env` (`env_file`) y `RAG_DATABASE_URL`
-(`postgresql+psycopg://rag:rag@pgvector:5432/rag`). El servicio `pgvector`
-crea el usuario `rag`, la contraseña `rag` y la base de datos `rag`.
+El servicio `rag-api` usa `.env` (`env_file`) y sobrescribe
+`RAG_DATABASE_URL` a `postgresql+psycopg://rag:rag@pgvector:5432/rag` y
+`NEO4J_URI` a `bolt://neo4j:7687`. El servicio `pgvector` crea el usuario
+`rag`, la contraseña `rag` y la base de datos `rag`.
 
 ## Variables
 
