@@ -114,7 +114,7 @@ rag_agent_tool/   # Core library
 ### Running the Test Suite (for agent developers)
 
 ```bash
-python -m pytest  # 211 tests pass (15 fail due to missing Neo4j)
+python -m pytest  # 232 tests pass (integration marker excluded by default)
 python -m pytest tests/ -k "api or auth or health"  # API-specific tests
 ```
 

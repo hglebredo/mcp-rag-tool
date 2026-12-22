@@ -1,8 +1,50 @@
 # MCP RAG Tool
 
+[![CI](https://github.com/hglebredo/mcp-rag-tool/actions/workflows/ci.yml/badge.svg)](https://github.com/hglebredo/mcp-rag-tool/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-blue)
+![RAG](https://img.shields.io/badge/RAG-pgvector%20%2B%20Neo4j%20GraphRAG-green)
+![MCP](https://img.shields.io/badge/MCP-10%20tools-orange)
+
+**RAG-as-a-Service sobre cualquier corpus documental** — un servidor MCP + API REST que responde preguntas fundamentadas en tus documentos (con citas, sin alucinaciones), sobre búsqueda vectorial y un grafo de conocimiento, pensado para producción: observabilidad, resiliencia, evaluación y HITL incluidos.
+
+🇬🇧 [English README](README.md)
+
+```text
+                        ┌─────────────────────────────────────────────┐
+ Agentes (MCP stdio) ──▶ │              MCP RAG Tool                   │ ◀── Clientes REST (HTTP)
+                        │                                             │
+                        │  10 tools: rag_* (RAG vectorial) + graph_*  │
+                        │  bucle agéntico: retrieve → grade → rewrite │
+                        │  HITL aprobar / rechazar / editar           │
+                        └──────┬──────────────┬──────────────┬────────┘
+                               │              │              │
+                    ┌──────────▼───┐   ┌──────▼──────┐  ┌────▼─────────┐
+                    │  PostgreSQL  │   │    Neo4j    │  │ Observabilidad│
+                    │  + pgvector  │   │  GraphRAG   │  │ Prometheus,  │
+                    │  chunks+caché│   │ Text2Cypher │  │ logs JSON,   │
+                    └──────────▲───┘   └──────▲──────┘  │ coste LLM $  │
+                               │              │         └──────────────┘
+                    ┌──────────┴──────────────┴────────┐
+                    │ Ingesta: PDF/DOCX/MD/CSV/XLSX/   │
+                    │ HTML/URLs → chunking, dedup,     │
+                    │ embeddings, re-ingesta idempotente│
+                    └──────────────────────────────────┘
+```
+
+## Descripción general
+
 La herramienta `mcp-rag-tool` es un servidor MCP (Model Context Protocol) con API REST integrada que implementa un pipeline RAG completo sobre _PostgreSQL/pgvector_ y un grafo de conocimiento en _Neo4j_. 
 
 El sistema expone diez herramientas: las siete RAG vectorial (`rag_retrieve`, `rag_rerank`, `rag_answer`, `rag_converse`, `rag_reingest`, `rag_scrape` y `rag_status`) y tres GraphRAG sobre Neo4j (`graph_retrieve`, `graph_answer`, `graph_converse`). Las tools RAG recuperan fragmentos semánticos por similitud vectorial en pgvector; las tools GraphRAG consultan el grafo de conocimiento con relaciones tipadas entre entidades, combinando VectorRetriever (similitud sobre nodos del grafo) y Text2Cypher (traducción de pregunta a Cypher). El pipeline de ingesta cubre la carga, preprocesamiento, deduplicación, chunking con solapamiento, generación de embeddings y persistencia; el bucle agéntico opcional implementa un _ciclo retrieve_ → _grade_ → _rewrite con límite configurable_ y soporte para _human-in-the-loop (HITL)_.
+
+## Inicio rápido
+
+```bash
+copy .env.example .env    # configura claves LLM + embeddings (OpenAI-compatible)
+docker compose up --build # pgvector + neo4j + rag-api (puerto 8000)
+curl -X POST http://localhost:8000/answer -H "Content-Type: application/json" \
+  -d "{\"question\": \"¿Qué dice la documentación sobre X?\"}"
+```
 
 ## Capabilidades disponibles en este momento
 
